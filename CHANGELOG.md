@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## 1.7.0 (2026-12-01)
+
+- `edge:rotate-origin-token <environment>` replaces the token with which the edge is let in to a private web container (`edge.private_origin`). The new token is tried on the container before the edge sends it, and the old one is deleted only after, so the site keeps answering; no release is needed. It asks first, unless `--force`. Needs Brewless from 1 December 2026 on.
+
 ## 1.6.0 (2026-11-24)
 
 - `tinker <environment> "<php>"` runs a line of PHP in an environment with `tinker --execute` and prints what it prints, with tinker's exit code. The code is quoted for you, so quotes, `$` and backslashes arrive as typed. On production it shows the code and asks first, unless `--force`. Needs `brewless/laravel` 1.11 or later in the application; an older one refuses tinker.

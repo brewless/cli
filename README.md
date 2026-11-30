@@ -63,6 +63,7 @@ brewless tinker production "App\\Models\\User::count()" # run a line of PHP with
 brewless wakes production    # what reached the web container over the last day
 brewless service:push production gliner # build a service of brewless.yml with Docker and put it live
 brewless edge:rotate-secret production # replace the secret the edge proves itself with
+brewless edge:rotate-origin-token production # replace the token that lets the edge in to a private container
 brewless export production   # everything Brewless knows, as a folder with Terraform
 brewless detach production   # Brewless stops managing it; it keeps running
 ```
@@ -105,6 +106,17 @@ cache, as every release does.
 
 It needs `brewless/laravel` 1.2 or later in the application; an older version
 holds one secret at a time, and the command says so instead of replacing it.
+
+A private web container (`edge.private_origin: true`) lets the edge in with a
+token of its own, which you can replace the same way:
+
+```bash
+brewless edge:rotate-origin-token production
+```
+
+The new token is tried on the container before the edge sends it, and the old
+one is deleted only after, so your site keeps answering. No release is needed:
+the edge adds the token, the container does not hold it.
 
 ### Files from another S3 bucket
 
