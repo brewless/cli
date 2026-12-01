@@ -899,7 +899,8 @@ test('init says how to add the Brewless crate when src/app.rs does not register 
     Http::fake(['*/cli/api/applications' => Http::response(applications())]);
 
     $this->artisan('init', ['--application' => 'shop', '--environments' => 'none'])
-        ->expectsOutputToContain('Add brewless-laravel to the [dependencies] of Cargo.toml')
+        ->expectsOutputToContain('Run cargo add brewless-laravel')
+        ->expectsOutputToContain('brewless_laravel::run(app::configure())')
         ->expectsOutputToContain('providers.add(brewless_laravel::BrewlessServiceProvider);')
         ->assertSuccessful();
 

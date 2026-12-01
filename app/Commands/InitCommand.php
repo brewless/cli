@@ -405,8 +405,9 @@ final class InitCommand extends Command
             return;
         }
 
-        $this->line('  src/app.rs does not register the Brewless crate yet. Add brewless-laravel to the [dependencies] of Cargo.toml, and this to src/app.rs:');
+        $this->line('  src/app.rs does not register the Brewless crate yet. Run cargo add brewless-laravel, and add this to src/app.rs:');
         $this->line('  .with_providers(|providers| { providers.add(brewless_laravel::BrewlessServiceProvider); })');
+        $this->line('  In src/main.rs, start the application with brewless_laravel::run(app::configure()), so its URLs follow your domain behind the edge.');
     }
 
     /**
