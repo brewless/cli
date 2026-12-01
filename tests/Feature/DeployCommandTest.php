@@ -118,6 +118,32 @@ test('deploy asks for the PHP version brewless.yml names, quoted or not, and pas
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/environments/env1/releases') && $request['php'] === '8.2');
 })->with(['php: "8.2"', 'php: 8.2']);
 
+test('a Laravel for Rust application is deployed without a PHP version, whatever its brewless.yml says', function (string $line): void {
+    signedIn();
+    file_put_contents(getcwd().'/brewless.yml', "organisation: acme\napplication: shop\nframework: laravel-rust\n".$line."\nrelease:\n  - 'migrate --force'\n");
+    repository();
+
+    Http::fake([
+        'https://acme.brewless.eu/cli/api/applications' => Http::response(applications()),
+        'https://acme.brewless.eu/cli/api/environments/env1/releases/source' => Http::response(['data' => ['url' => 'https://bucket.s3.fr-par.scw.cloud/source/shop/'.COMMIT.'.tar?X-Amz-Signature=abc', 'method' => 'PUT', 'expires_in' => 900]]),
+        'https://bucket.s3.fr-par.scw.cloud/*' => Http::response('', 200),
+        'https://acme.brewless.eu/cli/api/environments/env1/releases' => Http::response(['data' => release(['operation' => ['steps' => steps()]])], 201),
+        'https://acme.brewless.eu/cli/api/releases/r2' => Http::response(['data' => release(['status' => 'active', 'operation' => ['steps' => steps('source', 'build', 'image', 'migrate', 'activate', 'workers')]])]),
+        'https://acme.brewless.eu/cli/api/environments/env1/addresses' => Http::response(['data' => [['host' => 'shop.example', 'url' => 'https://shop.example', 'source' => 'domain']]]),
+    ]);
+
+    $this->artisan('deploy', ['environment' => 'production'])
+        ->expectsOutputToContain('Release 2 is live.')
+        ->doesntExpectOutputToContain('PHP')
+        ->assertSuccessful();
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+        && str_ends_with($request->url(), '/environments/env1/releases')
+        && ! array_key_exists('php', $request->data())
+        && $request['manifest']['framework'] === 'laravel-rust'
+        && $request['manifest']['release'] === ['migrate --force']);
+})->with(['no line' => '', 'a line left by hand' => 'php: "8.5"']);
+
 test('a PHP version that is not a version is refused before anything is uploaded', function (): void {
     signedIn();
     project();

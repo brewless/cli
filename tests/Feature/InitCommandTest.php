@@ -813,3 +813,98 @@ test('a project that takes none of the PHP versions gets no line and a warning',
 
     expect(Project::read($this->project)->php)->toBeNull();
 });
+
+/**
+ * A Laravel for Rust project: a Cargo.toml that depends on laravel-rust and a src/app.rs.
+ */
+function rustShop(object $test, bool $registered = true): void
+{
+    signedIn('acme');
+    file_put_contents($test->project.'/Cargo.toml', "[package]\nname = \"shop\"\n\n[dependencies]\nlaravel-rust = { version = \"0.1\", features = [\"database-postgres\"] }\n");
+    mkdir($test->project.'/src');
+    file_put_contents($test->project.'/src/app.rs', $registered
+        ? "pub fn configure() -> ApplicationBuilder {\n    Application::configure()\n        .with_providers(|providers| {\n            providers.add(brewless_laravel::BrewlessServiceProvider);\n        })\n}\n"
+        : "pub fn configure() -> ApplicationBuilder {\n    Application::configure()\n}\n");
+}
+
+test('a new Laravel for Rust application gets its framework and no PHP version, in brewless.yml and at Brewless', function (): void {
+    rustShop($this);
+    organisationThatNamesPhp();
+
+    $this->artisan('init', ['--name' => 'PrivaSearch', '--environments' => 'none', '--no-interaction' => true])
+        ->expectsOutputToContain('Framework: laravel-rust (from Cargo.toml; overrule with --framework=)')
+        ->doesntExpectOutputToContain('PHP:')
+        ->doesntExpectOutputToContain('src/app.rs')
+        ->assertSuccessful();
+
+    expect(file_get_contents($this->project.'/brewless.yml'))->toBe("# Which application this is at Brewless. No secrets belong in this file.\norganisation: acme\napplication: privasearch\nframework: laravel-rust\n")
+        ->and(Project::read($this->project)->php)->toBeNull();
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+        && str_ends_with($request->url(), '/cli/api/applications')
+        && $request['framework'] === 'laravel-rust'
+        && ! array_key_exists('php', $request->data()));
+});
+
+test('--php and --from-vapor are refused for a Laravel for Rust application, before anything is asked of Brewless', function (array $options, string $message): void {
+    rustShop($this);
+    file_put_contents($this->project.'/vapor.yml', realisticVaporFile());
+    Http::fake();
+
+    $this->artisan('init', ['--name' => 'PrivaSearch', '--environments' => 'none', '--no-interaction' => true, ...$options])
+        ->expectsOutputToContain($message)
+        ->assertFailed();
+
+    Http::assertNothingSent();
+    expect(Project::exists($this->project))->toBeFalse();
+})->with([
+    '--php' => [['--php' => '8.6'], 'A Laravel for Rust application has no PHP version: leave --php out.'],
+    '--php with the framework named by hand' => [['--php' => '8.6', '--framework' => 'laravel-rust'], 'A Laravel for Rust application has no PHP version: leave --php out.'],
+    '--from-vapor' => [['--from-vapor' => true], '--from-vapor is for a PHP application: Laravel Vapor runs no Laravel for Rust.'],
+]);
+
+test('a vapor.yml next to a Laravel for Rust application is not offered and gives it no PHP version', function (): void {
+    rustShop($this);
+    organisationThatNamesPhp();
+    file_put_contents($this->project.'/vapor.yml', realisticVaporFile());
+
+    $this->artisan('init', ['--name' => 'PrivaSearch', '--environments' => 'none'])->assertSuccessful();
+
+    expect(Yaml::parseFile($this->project.'/brewless.yml'))->toBe(['organisation' => 'acme', 'application' => 'privasearch', 'framework' => 'laravel-rust']);
+});
+
+test('a Laravel for Rust application is asked about the edge as a Laravel application is', function (): void {
+    rustShop($this);
+    Http::fake([
+        '*/cli/api/applications' => Http::response(['data' => [['id' => 'app9', 'slug' => 'shop', 'environments' => []]]]),
+        '*/applications/app9/environments' => fn (Request $request) => Http::response(['data' => ['id' => 'env-'.strtolower($request['name']), 'slug' => strtolower($request['name']), 'kind' => $request['kind'], 'region' => $request['region']]], 201),
+    ]);
+
+    $this->artisan('init', ['--application' => 'shop', '--environments' => 'production', '--region' => 'fr-par', '--mail' => 'scaleway', '--database' => 'none', '--queue' => 'none'])
+        ->expectsQuestion('May the edge keep public pages, and for how long?', '1d')
+        ->expectsOutputToContain('brewless.yml lets the edge keep the public pages of production for 1d.')
+        ->doesntExpectOutputToContain('composer require')
+        ->expectsConfirmation('Make this now?', 'no')
+        ->assertSuccessful();
+
+    $written = Yaml::parseFile($this->project.'/brewless.yml');
+
+    expect($written['framework'])->toBe('laravel-rust')
+        ->and($written)->not->toHaveKey('php')
+        ->and($written['environments']['production'])->toBe(['mail' => 'scaleway', 'edge' => ['cache' => '1d']]);
+});
+
+test('init says how to add the Brewless crate when src/app.rs does not register it, and only to a Laravel for Rust application', function (): void {
+    rustShop($this, registered: false);
+    Http::fake(['*/cli/api/applications' => Http::response(applications())]);
+
+    $this->artisan('init', ['--application' => 'shop', '--environments' => 'none'])
+        ->expectsOutputToContain('Add brewless-laravel to the [dependencies] of Cargo.toml')
+        ->expectsOutputToContain('providers.add(brewless_laravel::BrewlessServiceProvider);')
+        ->assertSuccessful();
+
+    // The same directory as a PHP application: nothing about a crate.
+    $this->artisan('init', ['--application' => 'shop', '--environments' => 'none', '--framework' => 'laravel', '--force' => true])
+        ->doesntExpectOutputToContain('brewless-laravel')
+        ->assertSuccessful();
+});

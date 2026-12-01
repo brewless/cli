@@ -11,6 +11,7 @@ use App\Commands\Concerns\SetsEnvironmentsUp;
 use App\Commands\Concerns\TalksToBrewless;
 use App\Support\Api;
 use App\Support\ApiException;
+use App\Support\Framework;
 use App\Support\Git;
 use App\Support\Manifest;
 use Illuminate\Support\Facades\Http;
@@ -94,7 +95,8 @@ final class DeployCommand extends Command implements SignalableCommandInterface
                     // One key per run of this command: a request that is sent twice starts one release.
                     'key' => 'cli-'.Str::lower(Str::random(24)),
                     // What brewless.yml asks for; without it Brewless builds for its default version.
-                    ...($project->php === null ? [] : ['php' => $project->php]),
+                    // Laravel for Rust is not built with PHP, so none is asked for.
+                    ...($project->php === null || ! Framework::hasPhp($project->framework) ? [] : ['php' => $project->php]),
                     // The whole file: Brewless applies what it asks of this environment with the release.
                     'manifest' => $manifest->data,
                 ])['data'] ?? [];

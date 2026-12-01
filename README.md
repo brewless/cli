@@ -216,6 +216,11 @@ application should have:
    nowhere;
 4. whether it gets a private bucket for its files.
 
+The framework is read from the project: `laravel` or `symfony` from its
+`composer.json`, `laravel-rust` ([Laravel for Rust](https://laravel.com/rust/docs))
+from a `Cargo.toml` that depends on `laravel-rust`, and `generic` otherwise.
+`--framework=` overrules it.
+
 With several Scaleway projects connected, a new application is first asked
 which one it runs in (`--project=` names it by name or ID).
 
@@ -243,7 +248,9 @@ the edge, so an hour or a day only matters between deploys. `--edge-cache=1h`,
 that says nothing gets an hour. Only pages that are the same for every visitor
 are kept (no session, no cookie, nobody signed in); `brewless/laravel` 0.18
 and up lets a page that needs no session go without, and `init` says so when
-the project has an older one.
+the project has an older one. A Laravel for Rust application is asked the same;
+its crate `brewless-laravel` reads the same setting, and `init` says how to
+register it when `src/app.rs` does not yet.
 
 ### Coming from Laravel Vapor
 
@@ -272,6 +279,9 @@ takes, read from the `php` requirement in your `composer.json` and in the
 packages of your `composer.lock`. It says so when a package holds it back, and
 `--php=` overrules it. An application that exists already gets no line from
 `init`, so it stays on the version it is built for.
+
+A Laravel for Rust application (`framework: laravel-rust`) has no PHP version:
+`init` writes no line for it and refuses `--php`, and `deploy` asks for none.
 
 Without the line Brewless builds for its default version, 8.4. The versions it
 can build are listed when you ask for one it cannot.

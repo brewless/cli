@@ -39,8 +39,8 @@ final class InitCommand extends Command
         {--project= : For a new application, with several Scaleway projects connected: the name or ID of the one it runs in}
         {--share-project= : For a new application, when the key may make projects: the slug of an application whose Scaleway project it shares, to share a database, cache or mail domain}
         {--project-name= : For a new application, when the key may make projects: the name of its Scaleway project of its own, such as websites}
-        {--framework= : laravel, symfony or generic; detected from composer.json when left out}
-        {--php= : The PHP version to build for, such as 8.6; left out, a new application gets the newest one the project takes and an existing one keeps its own}
+        {--framework= : laravel, laravel-rust, symfony or generic; detected from composer.json or Cargo.toml when left out}
+        {--php= : The PHP version to build for, such as 8.6; left out, a new application gets the newest one the project takes and an existing one keeps its own. Not for laravel-rust, which has none}
         {--environments= : The environments to add, such as production,staging; "none" adds none}
         {--region= : Where new environments stand: fr-par, nl-ams, pl-waw or it-mil}
         {--database= : For every new environment: new, existing or none}
@@ -65,9 +65,19 @@ final class InitCommand extends Command
             }
 
             $framework = $this->framework($directory);
+
+            if (! Framework::hasPhp($framework) && $this->option('php') !== null) {
+                throw new RuntimeException('A Laravel for Rust application has no PHP version: leave --php out.');
+            }
+
+            if (! Framework::hasPhp($framework) && $this->option('from-vapor') === true) {
+                throw new RuntimeException('--from-vapor is for a PHP application: Laravel Vapor runs no Laravel for Rust. Leave it out.');
+            }
+
             $organisation = $this->organisation($credentials);
             $api = $this->api($organisation);
-            $vapor = $this->vapor($directory);
+            // Vapor runs PHP only: a vapor.yml next to a Cargo project is not this application's.
+            $vapor = Framework::hasPhp($framework) ? $this->vapor($directory) : null;
 
             $listing = $api->get('/api/applications');
             $applications = $listing['data'] ?? [];
@@ -111,7 +121,8 @@ final class InitCommand extends Command
             $php = $this->option('php') ?? $vapor?->php;
 
             // A new application starts on the newest PHP version; one that exists keeps what it is built for.
-            if ($created && ! is_string($php)) {
+            // Laravel for Rust has none: nothing is chosen and brewless.yml gets no line.
+            if ($created && ! is_string($php) && Framework::hasPhp($framework)) {
                 $php = $this->phpForNewApplication($listing['options']['php'] ?? null, $directory);
             }
 
@@ -162,6 +173,10 @@ final class InitCommand extends Command
 
             if ($vapor instanceof Vapor && $added !== []) {
                 $this->leftFromVapor($vapor, array_column($added, 'slug'), $ready);
+            }
+
+            if ($framework === Framework::LARAVEL_RUST) {
+                $this->brewlessCrateSaid($directory);
             }
 
             $first = $ready[0] ?? $added[0]['slug'] ?? $application['environments'][0]['slug'] ?? '<environment>';
@@ -291,8 +306,9 @@ final class InitCommand extends Command
      * How long the edge may keep the public pages of each new environment
      * (`edge.cache` in brewless.yml): what --edge-cache says, else asked
      * once for all of them, else an hour. Only a Laravel application is
-     * asked, because brewless/laravel is what reads it; another framework
-     * gets it only when --edge-cache names it.
+     * asked, in PHP or in Rust, because brewless/laravel and the crate
+     * brewless-laravel are what read it; another framework gets it only
+     * when --edge-cache names it.
      *
      * @param  list<array<string, mixed>>  $added
      * @return array<string, int|string> environment => cache time as brewless.yml writes it
@@ -302,7 +318,7 @@ final class InitCommand extends Command
         $environments = array_values(array_filter(array_column($added, 'slug'), is_string(...)));
         $given = $this->option('edge-cache');
 
-        if ($environments === [] || (! is_string($given) && $framework !== 'laravel')) {
+        if ($environments === [] || (! is_string($given) && ! in_array($framework, ['laravel', Framework::LARAVEL_RUST], true))) {
             return [];
         }
 
@@ -376,6 +392,21 @@ final class InitCommand extends Command
         if ($version !== null && version_compare(ltrim($version, 'v'), '0.18.0', '<')) {
             $this->line('  brewless/laravel '.$version.' sends a session cookie on every page in the web group, so the edge keeps none of them. From 0.18 a page that needs no session goes without: composer require brewless/laravel:^0.18');
         }
+    }
+
+    /**
+     * Say how a Laravel for Rust application gets the Brewless crate, when
+     * its src/app.rs does not register the provider yet: Cargo has no
+     * package discovery, so it is one line by hand.
+     */
+    private function brewlessCrateSaid(string $directory): void
+    {
+        if (str_contains((string) @file_get_contents($directory.'/src/app.rs'), 'brewless_laravel::BrewlessServiceProvider')) {
+            return;
+        }
+
+        $this->line('  src/app.rs does not register the Brewless crate yet. Add brewless-laravel to the [dependencies] of Cargo.toml, and this to src/app.rs:');
+        $this->line('  .with_providers(|providers| { providers.add(brewless_laravel::BrewlessServiceProvider); })');
     }
 
     /**
@@ -675,7 +706,7 @@ final class InitCommand extends Command
             throw new RuntimeException('Unknown framework "'.$framework.'". Use one of: '.implode(', ', Framework::KNOWN).'.');
         }
 
-        $this->line('  Framework: <options=bold>'.$framework.'</>'.($this->option('framework') ? '' : ' (from composer.json; overrule with --framework=)'));
+        $this->line('  Framework: <options=bold>'.$framework.'</>'.($this->option('framework') ? '' : ' (from '.Framework::source((string) $framework).'; overrule with --framework=)'));
 
         return (string) $framework;
     }

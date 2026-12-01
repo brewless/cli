@@ -153,3 +153,18 @@ test('deploy without an environment takes default-environment from brewless.yml'
 
     $this->artisan('deploy')->expectsOutputToContain('Or set default-environment in brewless.yml.')->assertFailed();
 });
+
+test('plan sends the file of a Laravel for Rust application as it is, without a PHP version', function (): void {
+    file_put_contents(getcwd().'/brewless.yml', "organisation: acme\napplication: shop\nframework: laravel-rust\n\nrelease:\n  - 'migrate --force'\n\nenvironments:\n  production:\n    kind: production\n");
+
+    Http::fake([
+        '*/cli/api/applications/app1/manifest/plan' => Http::response(['data' => ['environments' => [['name' => 'production', 'exists' => true, 'lines' => [['key' => 'web.memory', 'current' => '512', 'wanted' => '512', 'state' => 'same', 'applied_on_deploy' => true]]]], 'unlisted' => []]]),
+        '*/cli/api/applications' => Http::response(applications()),
+    ]);
+
+    $this->artisan('plan')->expectsOutputToContain('production')->assertSuccessful();
+
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/manifest/plan')
+        && $request['manifest']['framework'] === 'laravel-rust'
+        && ! array_key_exists('php', $request['manifest']));
+});

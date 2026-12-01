@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- `init` knows Laravel for Rust: a project whose `Cargo.toml` depends on `laravel-rust` gets `framework: laravel-rust` in its `brewless.yml` (`--framework=laravel-rust` says it by hand; a project that also has a `composer.json` with `laravel/framework` stays `laravel`). Such an application has no PHP version, so `init` chooses and writes none and refuses `--php`, and `deploy` sends none. It is asked about the edge cache as a Laravel application in PHP is, and told how to add the crate `brewless-laravel` when `src/app.rs` does not register it yet. `--from-vapor` is refused for it: Vapor runs PHP only. Needs Brewless that knows `laravel-rust`.
+
 ## 1.7.0 (2026-12-01)
 
 - `edge:rotate-origin-token <environment>` replaces the token with which the edge is let in to a private web container (`edge.private_origin`). The new token is tried on the container before the edge sends it, and the old one is deleted only after, so the site keeps answering; no release is needed. It asks first, unless `--force`. Needs Brewless from 1 December 2026 on.
