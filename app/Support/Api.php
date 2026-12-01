@@ -95,7 +95,9 @@ final class Api
             401 => $this->fromEnvironment
                 ? 'Brewless refused the token in BREWLESS_API_TOKEN for '.$this->organisation.'. It was revoked, the person who made it left the organisation, or it belongs to another organisation. Make a new one under Pipeline tokens on the Account page of the console.'
                 : 'You are not signed in to '.$this->organisation.', or the sign-in has ended. Run: brewless login '.$this->organisation,
-            403 => 'You may not do this in '.$this->organisation.'. Deploying takes the owner or admin role.',
+            403 => is_array($response->json())
+                ? 'You may not do this in '.$this->organisation.'. Deploying takes the owner or admin role.'
+                : $this->blockedByFirewall($response),
             404 => 'Brewless does not know that here. Check the organisation, the application and the environment.',
             423 => 'This organisation is blocked.',
             422 => $this->firstError($response),
@@ -103,6 +105,18 @@ final class Api
                 ? $response->json('message')
                 : 'Brewless answered with an error ('.$response->status().'). Try again in a moment.',
         };
+    }
+
+    /**
+     * A 403 without a JSON body did not come from Brewless: the firewall in
+     * front of it (bunny.net Shield) refused the request. Its page names a
+     * request ID, which finds the rule in bunny.net's log.
+     */
+    private function blockedByFirewall(Response $response): string
+    {
+        $reference = preg_match('/Request ID:\s*([A-Za-z0-9-]+)/', $response->body(), $match) === 1 ? ' Request ID: '.$match[1].'.' : '';
+
+        return 'The firewall in front of '.$this->organisation.'.'.config('brewless.host').' blocked this request; Brewless did not see it.'.$reference.' Try again later, or tell Brewless.';
     }
 
     /**

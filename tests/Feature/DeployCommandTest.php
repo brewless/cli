@@ -263,6 +263,22 @@ test('what the server refuses is passed on in its own words', function (int $sta
     'no rights' => [403, ['message' => 'This action is unauthorized.'], 'Deploying takes the owner or admin role.'],
 ]);
 
+test('a 403 from the firewall in front of Brewless is not called a missing role', function (): void {
+    signedIn();
+    project();
+    repository();
+
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        '*/releases/source' => Http::response('<!DOCTYPE html><html><body><p>Sorry, you have been blocked.</p><p>Request ID: 9d894e83ed23131a</p></body></html>', 403, ['Content-Type' => 'text/html']),
+    ]);
+
+    $this->artisan('deploy', ['environment' => 'production'])
+        ->expectsOutputToContain('The firewall in front of acme.brewless.eu blocked this request; Brewless did not see it. Request ID: 9d894e83ed23131a.')
+        ->doesntExpectOutputToContain('owner or admin role')
+        ->assertFailed();
+});
+
 test('deploy needs a brewless.yml, a sign-in and an environment that exists', function (): void {
     $this->artisan('deploy', ['environment' => 'production'])->expectsOutputToContain('Run: brewless init')->assertFailed();
 
