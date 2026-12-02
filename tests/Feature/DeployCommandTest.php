@@ -140,8 +140,8 @@ test('a Laravel for Rust application is deployed without a PHP version, whatever
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && str_ends_with($request->url(), '/environments/env1/releases')
         && ! array_key_exists('php', $request->data())
-        && $request['manifest']['framework'] === 'laravel-rust'
-        && $request['manifest']['release'] === ['migrate --force']);
+        && sentManifest($request)['framework'] === 'laravel-rust'
+        && sentManifest($request)['release'] === ['migrate --force']);
 })->with(['no line' => '', 'a line left by hand' => 'php: "8.5"']);
 
 test('a PHP version that is not a version is refused before anything is uploaded', function (): void {
@@ -361,12 +361,12 @@ test('deploy sends the whole of brewless.yml along, for Brewless to apply what i
     // The resources first, for the environment the deploy is for.
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/manifest/apply')
         && $request['environment'] === 'production'
-        && $request['manifest']['environments']['production']['web'] === ['memory' => 1024, 'max' => 5]);
+        && sentManifest($request)['environments']['production']['web'] === ['memory' => 1024, 'max' => 5]);
 
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/environments/env1/releases')
-        && $request['manifest']['release'] === ['migrate --force']
-        && $request['manifest']['environments']['production']['web'] === ['memory' => 1024, 'max' => 5]
-        && $request['manifest']['environments']['production']['variables'] === ['APP_LOCALE' => 'nl']);
+        && sentManifest($request)['release'] === ['migrate --force']
+        && sentManifest($request)['environments']['production']['web'] === ['memory' => 1024, 'max' => 5]
+        && sentManifest($request)['environments']['production']['variables'] === ['APP_LOCALE' => 'nl']);
 });
 
 test('what Brewless refuses in brewless.yml at a deploy is shown with its line, and nothing is deployed', function (): void {

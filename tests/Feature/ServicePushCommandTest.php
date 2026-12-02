@@ -80,7 +80,7 @@ test('a service is built with Docker here, uploaded to the customer project and 
 
     Http::assertSent(static fn (Request $request): bool => $request->url() === 'https://acme.brewless.eu/cli/api/environments/env1/services/gliner'
         && $request['tag'] === 'a1b2c3d4e5f60718'
-        && $request['manifest']['environments']['production']['services']['gliner']['memory'] === 4096
+        && sentManifest($request)['environments']['production']['services']['gliner']['memory'] === 4096
         && str_starts_with((string) $request['key'], 'cli-'));
 
     // The saved image is gone from this machine once it is uploaded.

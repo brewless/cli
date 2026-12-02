@@ -81,9 +81,10 @@ test('plan sends the whole file, php as text, and shows per environment what wou
         ->assertSuccessful();
 
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/manifest/plan')
-        && $request['manifest']['php'] === '8.4'
-        && $request['manifest']['environments']['production']['web']['memory'] === 1024
-        && $request['manifest']['default-environment'] === 'production');
+        && ! isset($request['manifest'])
+        && sentManifest($request)['php'] === '8.4'
+        && sentManifest($request)['environments']['production']['web']['memory'] === 1024
+        && sentManifest($request)['default-environment'] === 'production');
 });
 
 test('plan for one environment shows only that one', function (): void {
@@ -134,6 +135,18 @@ test('what brewless refuses in the file is shown with the line it is on', functi
         ->assertFailed();
 });
 
+test('a 403 that is not from brewless itself is the firewall in front of it, not the role (BL-422)', function (): void {
+    Http::fake([
+        '*/cli/api/applications/app1/manifest/plan' => Http::response('<html><body>Access denied</body></html>', 403, ['Content-Type' => 'text/html']),
+        '*/cli/api/applications' => Http::response(applications()),
+    ]);
+
+    $this->artisan('plan')
+        ->expectsOutputToContain('refused the request: something in it looked like an attack. Your role was not the reason.')
+        ->doesntExpectOutputToContain('owner or admin role')
+        ->assertFailed();
+});
+
 test('a file that is not valid yaml is named with its line before anything is sent', function (): void {
     Http::fake();
     file_put_contents(getcwd().'/brewless.yml', "organisation: acme\napplication: shop\nenvironments:\n  production:\n    web: [memory: 1024\n");
@@ -165,6 +178,6 @@ test('plan sends the file of a Laravel for Rust application as it is, without a 
     $this->artisan('plan')->expectsOutputToContain('production')->assertSuccessful();
 
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/manifest/plan')
-        && $request['manifest']['framework'] === 'laravel-rust'
-        && ! array_key_exists('php', $request['manifest']));
+        && sentManifest($request)['framework'] === 'laravel-rust'
+        && ! array_key_exists('php', sentManifest($request)));
 });

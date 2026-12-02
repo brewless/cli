@@ -4,6 +4,11 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## 1.8.2 (2026-12-02)
+
+- `plan`, `deploy` and `service:push` send `brewless.yml` as base64 JSON. The firewall in front of Brewless took the paths of `edge.refuse` (`/wp-config.php.bak`, `/env`) for the scan they are there to refuse, and refused the request (BL-422).
+- A 403 that does not come from Brewless itself is named as the firewall in front of it, not as your role.
+
 ## 1.8.1 (2026-12-02)
 
 - `tinker` says plainly that a Laravel for Rust application has none, before anything is asked of it, and names `brewless command <environment> "<command>"` for its own console commands. For an application in PHP nothing changes.

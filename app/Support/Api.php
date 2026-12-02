@@ -50,7 +50,7 @@ final class Api
      */
     public function post(string $path, array $body = []): array
     {
-        return $this->answer(fn (PendingRequest $request): Response => $request->post($this->baseUrl().$path, $body));
+        return $this->answer(fn (PendingRequest $request): Response => $request->post($this->baseUrl().$path, self::encodeManifest($body)));
     }
 
     /**
@@ -59,7 +59,27 @@ final class Api
      */
     public function put(string $path, array $body = []): array
     {
-        return $this->answer(fn (PendingRequest $request): Response => $request->put($this->baseUrl().$path, $body));
+        return $this->answer(fn (PendingRequest $request): Response => $request->put($this->baseUrl().$path, self::encodeManifest($body)));
+    }
+
+    /**
+     * brewless.yml goes as base64 JSON in `manifest_encoded` (BL-422). The WAF in front of
+     * brewless.eu reads a request body, and `edge.refuse` lists exactly the paths it blocks
+     * (`/wp-config.php.bak`, `/env`): sent as they are, the plan and the deploy were refused.
+     *
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    private static function encodeManifest(array $body): array
+    {
+        if (! is_array($body['manifest'] ?? null)) {
+            return $body;
+        }
+
+        $body['manifest_encoded'] = base64_encode((string) json_encode($body['manifest'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        unset($body['manifest']);
+
+        return $body;
     }
 
     /**
@@ -95,7 +115,10 @@ final class Api
             401 => $this->fromEnvironment
                 ? 'Brewless refused the token in BREWLESS_API_TOKEN for '.$this->organisation.'. It was revoked, the person who made it left the organisation, or it belongs to another organisation. Make a new one under Pipeline tokens on the Account page of the console.'
                 : 'You are not signed in to '.$this->organisation.', or the sign-in has ended. Run: brewless login '.$this->organisation,
-            403 => 'You may not do this in '.$this->organisation.'. Deploying takes the owner or admin role.',
+            // Brewless itself answers a 403 in JSON; the firewall in front of it does not (BL-422).
+            403 => is_array($response->json())
+                ? 'You may not do this in '.$this->organisation.'. Deploying takes the owner or admin role.'
+                : 'The firewall in front of '.$this->organisation.'.'.config('brewless.host').' refused the request: something in it looked like an attack. Your role was not the reason. Update the client (composer global update brewless/cli) and try again.',
             404 => 'Brewless does not know that here. Check the organisation, the application and the environment.',
             423 => 'This organisation is blocked.',
             422 => $this->firstError($response),

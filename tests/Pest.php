@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Credentials;
 use App\Support\Project;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Tests\TestCase;
@@ -92,4 +93,17 @@ function release(array $overrides = []): array
         'operation' => ['error_message' => null, 'steps' => []],
         ...$overrides,
     ];
+}
+
+/**
+ * brewless.yml as the client sent it: base64 JSON in manifest_encoded, which the
+ * firewall in front of Brewless does not read as an attack (BL-422).
+ *
+ * @return array<string, mixed>
+ */
+function sentManifest(Request $request): array
+{
+    $manifest = json_decode((string) base64_decode((string) ($request['manifest_encoded'] ?? ''), true), true);
+
+    return is_array($manifest) ? $manifest : [];
 }
