@@ -4,7 +4,7 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
-## Unreleased
+## 1.9.1 (2026-12-02)
 
 - `backup:recovery-key`, and the overwrite in `backup:restore`, ask for the code Brewless mails you when it first wants you to confirm it is you, and then carry on (BL-398). A wrong code may be typed again twice. Without interaction the command says to run it again interactively.
 
