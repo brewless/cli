@@ -419,3 +419,66 @@ test('backup:recovery-key does not confirm a key that was typed back wrong', fun
 
     Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/confirm'));
 });
+
+test('backup:recovery-key asks for the mailed code when Brewless wants to know it is you, then asks for the key again', function (): void {
+    $key = 'Y29uZmlybWVkLWl0LWlzLXlvdS1rZXk';
+    $sentKey = null;
+    $asked = 0;
+    $codes = [];
+
+    Http::fake(function (Request $request) use (&$sentKey, &$asked, &$codes, $key) {
+        return match (true) {
+            str_ends_with($request->url(), '/cli/api/applications') => Http::response(applications()),
+            $request->url() === BACKUPS.'/recovery-keys' => (function () use ($request, &$sentKey, &$asked) {
+                $asked++;
+                $sentKey = $request['public_key'];
+
+                // The first time without a recent confirmation, as Brewless answers it.
+                return $asked === 1
+                    ? Http::response(['message' => 'Confirm that it is you first.', 'code' => 'reauthentication_required'], 403)
+                    : Http::response(['data' => ['id' => 'req1', 'status' => 'pending']], 202);
+            })(),
+            $request->url() === 'https://acme.brewless.eu/cli/api/reauthentication' => Http::response(['data' => ['message' => 'Sent.', 'expires_at' => '2026-12-02T10:10:00Z']], 202),
+            $request->url() === 'https://acme.brewless.eu/cli/api/reauthentication/confirm' => (function () use ($request, &$codes) {
+                $codes[] = $request['code'];
+
+                return $request['code'] === '123456'
+                    ? Http::response(['data' => ['message' => 'Confirmed.', 'valid_until' => '2026-12-02T10:20:00Z']])
+                    : Http::response(['message' => 'That code is not right.', 'errors' => ['code' => ['That code is not right.']]], 422);
+            })(),
+            $request->url() === BACKUPS.'/recovery-keys/req1' => Http::response(['data' => ['id' => 'req1', 'status' => 'ready', 'algorithm' => 'RSA-OAEP-256', 'ciphertext' => encryptForHandover($sentKey, $key)]]),
+            $request->url() === BACKUPS.'/recovery-keys/req1/confirm' => Http::response(['data' => ['confirmed_at' => '2026-12-02T10:00:00Z']]),
+        };
+    });
+
+    mt_srand(5);
+    $positions = array_rand(range(0, strlen($key) - 1), 4);
+    sort($positions);
+    mt_srand(5);
+
+    $this->artisan('backup:recovery-key', ['environment' => 'production'])
+        ->expectsOutputToContain('Brewless mailed you a six-digit code')
+        ->expectsQuestion('Code from the mail', '000000')
+        ->expectsOutputToContain('That code is not right.')
+        ->expectsQuestion('Code from the mail', '123456')
+        ->expectsOutputToContain($key)
+        ->expectsQuestion('To check you stored it: type characters '.implode(', ', array_map(static fn (int $p): int => $p + 1, $positions)).' of the key, one after the other', implode('', array_map(static fn (int $p): string => $key[$p], $positions)))
+        ->expectsOutputToContain('Recovery key confirmed.')
+        ->assertSuccessful();
+
+    expect($asked)->toBe(2)
+        ->and($codes)->toBe(['000000', '123456']);
+});
+
+test('backup:recovery-key without interaction says how to confirm it is you, and asks for no code', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        BACKUPS.'/recovery-keys' => Http::response(['message' => 'Confirm that it is you first.', 'code' => 'reauthentication_required'], 403),
+    ]);
+
+    $this->artisan('backup:recovery-key', ['environment' => 'production', '--no-interaction' => true])
+        ->expectsOutputToContain('Run the command again without --no-interaction.')
+        ->assertFailed();
+
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/reauthentication'));
+});

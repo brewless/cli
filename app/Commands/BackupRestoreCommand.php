@@ -84,7 +84,8 @@ final class BackupRestoreCommand extends Command
                     return self::SUCCESS;
                 }
 
-                $restore = $backups->confirmRestore((string) $restore['id'], $name);
+                // Writing over the database also asks for a code Brewless mails you (BL-398).
+                $restore = $this->confirmingItIsYou($backups, fn (): array => $backups->confirmRestore((string) $restore['id'], $name));
             }
 
             $restore = $this->followRestore($backups, $restore);

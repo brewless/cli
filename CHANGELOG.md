@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- `backup:recovery-key`, and the overwrite in `backup:restore`, ask for the code Brewless mails you when it first wants you to confirm it is you, and then carry on (BL-398). A wrong code may be typed again twice. Without interaction the command says to run it again interactively.
+
 ## 1.9.0 (2026-12-02)
 
 - Backups by Brewless (BL-396, BL-397): `backup:status`, `backup:list`, `backup:run [--wait]`, `backup:restore`, `backup:download`, `backup:kit` and `backup:recovery-key` for an environment, and `backup:destination:add`, `backup:destination:test` and `backup:destination:list` for the organisation, on the console's own backup routes. A restore goes into a new resource unless `--to` names the database it overwrites, which takes that name typed twice or `--force=<name>`. The recovery key is decrypted on this machine with a key pair made for it (RSA-OAEP, SHA-256) and never known to Brewless. The Recovery Kit downloads as a zip. Needs Brewless with backups.

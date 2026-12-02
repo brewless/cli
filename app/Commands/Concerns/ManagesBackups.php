@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Commands\Concerns;
 
+use App\Support\ApiException;
 use App\Support\Backups;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
@@ -31,6 +32,9 @@ trait ManagesBackups
         'restore_verified' => '<fg=green>restore verified</>',
     ];
 
+    /** How Brewless names a refusal that waits for a mailed code (BL-398). */
+    private const string REAUTHENTICATION_REQUIRED = 'reauthentication_required';
+
     /** Where a restore stops moving on its own. */
     private const array RESTORE_ENDS = ['completed', 'failed', 'cancelled', 'expired', 'awaiting_review'];
 
@@ -47,6 +51,50 @@ trait ManagesBackups
         ['environment' => $environment] = $this->environment($api, $project, $slug);
 
         return [new Backups($api), $slug, (string) $environment['id']];
+    }
+
+    /**
+     * Do the work; when Brewless first wants the person to confirm it is them
+     * (a destructive backup action, BL-398), have a code mailed, ask for it
+     * and do the work once more. Three wrong codes end the command.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    protected function confirmingItIsYou(Backups $backups, callable $work): mixed
+    {
+        try {
+            return $work();
+        } catch (ApiException $exception) {
+            if ($exception->status !== 403 || $exception->error !== self::REAUTHENTICATION_REQUIRED) {
+                throw $exception;
+            }
+        }
+
+        if (! $this->input->isInteractive()) {
+            throw new RuntimeException('Brewless asks you to confirm it is you with a code it mails you. Run the command again without --no-interaction.');
+        }
+
+        $backups->askCode();
+        $this->line('  Brewless mailed you a six-digit code to confirm it is you. It works for 10 minutes.');
+
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                $backups->confirmCode((string) $this->ask('Code from the mail'));
+
+                break;
+            } catch (ApiException $exception) {
+                if ($exception->status !== 422 || $attempt >= 3) {
+                    throw $exception;
+                }
+
+                $this->components->warn($exception->getMessage());
+            }
+        }
+
+        return $work();
     }
 
     /**

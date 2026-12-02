@@ -86,7 +86,7 @@ final class Api
         }
 
         if (! $response->successful()) {
-            $failure = new ApiException($this->explain($response), $response->status(), is_string($response->json('error')) ? $response->json('error') : null, $this->errors($response));
+            $failure = new ApiException($this->explain($response), $response->status(), $this->code($response), $this->errors($response));
             @unlink($part);
 
             throw $failure;
@@ -147,7 +147,23 @@ final class Api
             return is_array($json) ? $json : [];
         }
 
-        throw new ApiException($this->explain($response), $response->status(), is_string($response->json('error')) ? $response->json('error') : null, $this->errors($response));
+        throw new ApiException($this->explain($response), $response->status(), $this->code($response), $this->errors($response));
+    }
+
+    /**
+     * What kind of refusal it is, for a command that can do something about
+     * it: `error`, or `code` as Brewless names a refusal that asks for a step
+     * first (`reauthentication_required`, BL-398).
+     */
+    private function code(Response $response): ?string
+    {
+        foreach (['error', 'code'] as $field) {
+            if (is_string($response->json($field))) {
+                return $response->json($field);
+            }
+        }
+
+        return null;
     }
 
     private function explain(Response $response): string

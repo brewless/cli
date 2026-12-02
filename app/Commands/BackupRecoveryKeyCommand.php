@@ -32,7 +32,8 @@ final class BackupRecoveryKeyCommand extends Command
             $this->line('  Once you have stored it, the previous recovery key stops working.');
 
             $pair = RecoveryKeyPair::make();
-            $request = $backups->askRecoveryKey($environment, $pair->publicKey());
+            // A new key opens every backup: Brewless first asks for a code it mails you (BL-398).
+            $request = $this->confirmingItIsYou($backups, fn (): array => $backups->askRecoveryKey($environment, $pair->publicKey()));
             $handover = $this->awaitHandover($backups, $environment, $request);
 
             if (($handover['algorithm'] ?? RecoveryKeyPair::ALGORITHM) !== RecoveryKeyPair::ALGORITHM) {

@@ -124,6 +124,29 @@ final class Backups
     }
 
     /**
+     * POST /api/reauthentication: mail the person signed in a six-digit code
+     * to confirm it is them before a destructive backup action (BL-398). The
+     * confirmation is bound to this machine's token.
+     *
+     * @return array<string, mixed> {message, expires_at}
+     */
+    public function askCode(): array
+    {
+        return $this->data($this->api->post('/api/reauthentication'));
+    }
+
+    /**
+     * POST /api/reauthentication/confirm {code}: for the next ten minutes this
+     * token may take destructive backup actions. A wrong code is a 422.
+     *
+     * @return array<string, mixed> {message, valid_until}
+     */
+    public function confirmCode(string $code): array
+    {
+        return $this->data($this->api->post('/api/reauthentication/confirm', ['code' => $code]));
+    }
+
+    /**
      * GET /api/environments/{environment}/backups/recovery-keys/{request}
      *
      * @return array<string, mixed> {id, status: pending|ready|expired, ciphertext|null (base64), algorithm, expires_at}
