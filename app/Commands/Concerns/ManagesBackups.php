@@ -10,8 +10,9 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * What the backup commands share: the environment they work on, following a
- * run or an operation until it ends, and the words for a run's state.
+ * What the backup commands share: the environment they work on, its items
+ * and recovery points by name, following a restore until it ends, and the
+ * words for a run's state.
  */
 trait ManagesBackups
 {
@@ -29,6 +30,9 @@ trait ManagesBackups
         'restoring' => '<fg=yellow>restoring</>',
         'restore_verified' => '<fg=green>restore verified</>',
     ];
+
+    /** Where a restore stops moving on its own. */
+    private const array RESTORE_ENDS = ['completed', 'failed', 'cancelled', 'expired', 'awaiting_review'];
 
     /**
      * The backups of the environment the command was given, with its slug and id.
@@ -53,84 +57,65 @@ trait ManagesBackups
         return 'cli-'.Str::lower(Str::random(24));
     }
 
-    /**
-     * A recovery point as the user wrote it: the run id, with or without run:.
-     */
-    protected function point(mixed $point): ?string
-    {
-        if (! is_string($point) || trim($point) === '' || trim($point) === 'latest') {
-            return null;
-        }
-
-        return str_starts_with(trim($point), 'run:') ? trim($point) : 'run:'.trim($point);
-    }
-
     protected function runState(mixed $status): string
     {
         return is_string($status) ? (self::RUN_STATES[$status] ?? $status) : 'unknown';
     }
 
     /**
-     * Follow a run of the runner until it ends, saying each state once.
+     * The recovery point to restore from: the runner's run id as the user
+     * gave it (with or without run:), or the newest recovery point.
      *
-     * @param  array<string, mixed>  $run
-     * @return array<string, mixed>
+     * @param  array<string, mixed>  $status  what Backups::status() answered
      */
-    protected function followRun(Backups $backups, string $environment, array $run): array
+    protected function point(mixed $point, array $status): string
     {
-        $last = null;
+        $point = is_string($point) ? trim($point) : '';
 
-        while (true) {
-            if (($run['status'] ?? null) !== $last) {
-                $last = $run['status'] ?? null;
-                $this->line('  '.$this->runState($last));
-            }
-
-            if (in_array($run['status'] ?? '', ['successful', 'partial', 'failed'], true)) {
-                return $run;
-            }
-
-            Sleep::for(10)->seconds();
-
-            $run = $backups->runOf($environment, (string) $run['id']) ?: $run;
+        if ($point !== '' && $point !== 'latest') {
+            return str_starts_with($point, 'run:') ? substr($point, 4) : $point;
         }
+
+        $newest = $this->listOf($status['recovery_points'] ?? null)[0]['run_id'] ?? null;
+
+        if (! is_string($newest) || $newest === '') {
+            throw new RuntimeException('There is no recovery point yet. Make one with: brewless backup:run '.$this->argument('environment'));
+        }
+
+        return $newest;
     }
 
     /**
-     * What each item of a finished run came to, and its error.
+     * A backed-up item of the environment by its name: a bucket, or with
+     * $bucket false anything else (a database).
      *
-     * @param  array<string, mixed>  $run
+     * @param  array<string, mixed>  $status  what Backups::status() answered
+     * @return array<string, mixed>
      */
-    protected function runItems(array $run): void
+    protected function item(array $status, string $name, bool $bucket): array
     {
-        foreach (is_array($run['items'] ?? null) ? $run['items'] : [] as $item) {
-            if (! is_array($item)) {
-                continue;
+        foreach ($this->listOf($status['items'] ?? null) as $item) {
+            if (($item['name'] ?? null) === $name && (($item['kind'] ?? null) === 'bucket') === $bucket) {
+                return $item;
             }
-
-            $ok = ($item['status'] ?? '') === 'successful';
-            $this->line('  '.($ok ? '<fg=green>✓</>' : '<fg=red>✗</>').' '.($item['name'] ?? '').' ('.($item['kind'] ?? '').')'
-                .(! $ok && is_string($item['error']['message'] ?? null) ? ': '.$item['error']['message'] : ''));
         }
 
-        if (is_string($run['error']['message'] ?? null)) {
-            $this->components->error($run['error']['message']);
-        }
+        throw new RuntimeException('The backups of '.$this->argument('environment').' have no '.($bucket ? 'bucket' : 'database').' called '.$name.'. See them with: brewless backup:status '.$this->argument('environment'));
     }
 
     /**
-     * Follow an operation (a restore, a download) until it ends; its steps
-     * are printed as they finish. Stopping to follow it stops nothing.
+     * Follow a restore until it ends; the steps of its operation are printed
+     * as they finish. Stopping to follow it stops nothing.
      *
-     * @param  array<string, mixed>  $operation
+     * @param  array<string, mixed>  $restore
      * @return array<string, mixed>
      */
-    protected function followOperation(Backups $backups, array $operation): array
+    protected function followRestore(Backups $backups, array $restore): array
     {
         $printed = [];
 
         while (true) {
-            foreach (is_array($operation['steps'] ?? null) ? $operation['steps'] : [] as $step) {
+            foreach ($this->listOf($restore['operation']['steps'] ?? null) as $step) {
                 $name = (string) ($step['label'] ?? $step['name'] ?? '');
 
                 if (($step['status'] ?? '') === 'succeeded' && ! isset($printed[$name])) {
@@ -139,25 +124,41 @@ trait ManagesBackups
                 }
             }
 
-            if (in_array($operation['status'] ?? '', ['succeeded', 'failed', 'cancelled'], true)) {
-                return $operation;
+            if (in_array($restore['status'] ?? '', self::RESTORE_ENDS, true)) {
+                return $restore;
             }
 
             Sleep::for(5)->seconds();
 
-            $operation = $backups->operation((string) $operation['id']) ?: $operation;
+            $restore = $backups->restoreOf((string) $restore['id']) ?: $restore;
         }
     }
 
     /**
-     * Throw the error of an operation that did not succeed.
+     * Say the warnings of a restore, and throw its error when it did not complete.
      *
-     * @param  array<string, mixed>  $operation
+     * @param  array<string, mixed>  $restore
      */
-    protected function mustHaveSucceeded(array $operation, string $what): void
+    protected function mustHaveCompleted(array $restore, string $what): void
     {
-        if (($operation['status'] ?? '') !== 'succeeded') {
-            throw new RuntimeException(is_string($operation['error_message'] ?? null) ? $operation['error_message'] : $what.' did not finish.');
+        foreach ($this->listOf($restore['warnings'] ?? null) as $warning) {
+            if (is_string($warning['message'] ?? null)) {
+                $this->components->warn($warning['message']);
+            }
         }
+
+        if (($restore['status'] ?? '') !== 'completed') {
+            throw new RuntimeException(is_string($restore['error_message'] ?? null) && $restore['error_message'] !== ''
+                ? $restore['error_message']
+                : $what.' did not finish ('.($restore['status'] ?? 'unknown').').');
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    protected function listOf(mixed $value): array
+    {
+        return array_values(array_filter(is_array($value) ? $value : [], is_array(...)));
     }
 }

@@ -63,6 +63,47 @@ final class Api
     }
 
     /**
+     * A file rather than JSON, such as the Recovery Kit's zip: saved next to
+     * the target first, so a failed download leaves what is there alone.
+     *
+     * @return string|null the value of the header asked for, if the answer had it
+     */
+    public function download(string $path, string $file, ?string $header = null): ?string
+    {
+        $part = $file.'.part';
+        $request = Http::accept('*/*')->connectTimeout(10)->timeout(300)->sink($part);
+
+        if ($this->token !== null) {
+            $request = $request->withToken($this->token);
+        }
+
+        try {
+            $response = $request->get($this->baseUrl().$path);
+        } catch (ConnectionException) {
+            @unlink($part);
+
+            throw new ApiException('Could not reach '.$this->organisation.'.'.config('brewless.host').'. Check the organisation name and your connection.', 0);
+        }
+
+        if (! $response->successful()) {
+            $failure = new ApiException($this->explain($response), $response->status(), is_string($response->json('error')) ? $response->json('error') : null, $this->errors($response));
+            @unlink($part);
+
+            throw $failure;
+        }
+
+        chmod($part, 0600);
+
+        if (! rename($part, $file)) {
+            @unlink($part);
+
+            throw new ApiException('Could not write '.$file.'.', 0);
+        }
+
+        return $header !== null && $response->header($header) !== '' ? $response->header($header) : null;
+    }
+
+    /**
      * brewless.yml goes as base64 JSON in `manifest_encoded` (BL-422). The WAF in front of
      * brewless.eu reads a request body, and `edge.refuse` lists exactly the paths it blocks
      * (`/wp-config.php.bak`, `/env`): sent as they are, the plan and the deploy were refused.

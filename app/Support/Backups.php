@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * Every call the backup commands make to Brewless, in one place (BL-396).
+ * Every call the backup commands make to Brewless, in one place (BL-396,
+ * BL-397). These are the console's own backup routes, reached through /cli.
  *
- * Brewless only ever sees names, sizes, times and restic ids here: backup
- * data, the credentials of a destination and the recovery key never pass
- * through it. Credentials go from this machine straight into the customer's
- * Secret Manager (see SecretManager), the recovery key comes back encrypted
- * with a key pair made on this machine (see RecoveryKeyPair), and a download
- * is a presigned link into the customer's own bucket.
+ * Backup data and the recovery key never pass through Brewless: the recovery
+ * key comes back encrypted with a key pair made on this machine (see
+ * RecoveryKeyPair), and a download is a presigned link into the customer's
+ * own bucket. The credentials of a destination do pass through it, as from
+ * the console: Brewless writes them into the Secret Manager of every
+ * environment that backs up and keeps none.
  *
  * Each method names the request and the answer it expects; the answers are
  * the `data` of the api's envelope.
@@ -22,14 +23,14 @@ final class Backups
     public function __construct(private readonly Api $api) {}
 
     /**
-     * GET /api/environments/{environment}/backups
+     * GET /api/environments/{environment}/backups: the Backups tab of the console.
      *
-     * @return array<string, mixed> {enabled, protection, setup, schedule{kind, at, minute, expression, timezone},
-     *                              retention{last, hourly, daily, weekly, monthly, yearly}, lock{mode, days}|null, secrets,
-     *                              last_run{id, status, trigger, started_at, finished_at, error{code, message}}|null,
-     *                              last_success_at, next_run_at, overdue, items[{name, kind, state, reason}],
-     *                              destinations[{id, name, role, kind, region, status}], estimate{monthly_cents, currency}|null,
-     *                              recovery_key_confirmed_at, warnings[string]}
+     * @return array<string, mixed> {policy{enabled, schedule{kind, at, minute}, timezone, retention{last, hourly, daily, ...}, include_secrets, lock_mode, ...},
+     *                              setup{status, failure, last_success_at, overdue_since, ...}, protection{level: protected|partial|setting_up|off, reasons[]},
+     *                              estimate{total (cents a month), ...}, recovery_key{confirmed_at, needed, waiting}, can_back_up,
+     *                              items[{id, kind, name, state, reason}], destinations[{id, name, role, kind, region, status, ...}],
+     *                              recovery_points[run], history[run]}; a run is {id, run_id, job_run_id, kind, trigger, status, started_at,
+     *                              finished_at, bytes_read, bytes_added, items (a count), error_code, error_message}
      */
     public function status(string $environment): array
     {
@@ -37,80 +38,78 @@ final class Backups
     }
 
     /**
-     * GET /api/environments/{environment}/backups/points
+     * POST /api/environments/{environment}/backups/runs: "Back up now".
      *
-     * @return list<array<string, mixed>> [{destination{id, name, role, kind, region}, points[{point: "run:<id>", run_id, taken_at, pinned, items[{name, kind}]}]}]
+     * @return array<string, mixed> {job_run_id}: the job's run at Scaleway; the run itself shows in status()'s history once the runner reports
      */
-    public function points(string $environment): array
+    public function run(string $environment): array
     {
-        return $this->list($this->api->get('/api/environments/'.$environment.'/backups/points'));
+        return $this->data($this->api->post('/api/environments/'.$environment.'/backups/runs'));
     }
 
     /**
-     * POST /api/environments/{environment}/backups/runs {key}: "Back up now".
-     *
-     * @return array<string, mixed> a run: {id, status, trigger, started_at, finished_at, items[{name, kind, status, error}], error{code, message}|null}
-     */
-    public function run(string $environment, string $key): array
-    {
-        return $this->data($this->api->post('/api/environments/'.$environment.'/backups/runs', ['key' => $key, 'trigger' => 'cli']));
-    }
-
-    /**
-     * GET /api/environments/{environment}/backups/runs/{run}
-     *
-     * @return array<string, mixed> a run, as run() returns it
-     */
-    public function runOf(string $environment, string $run): array
-    {
-        return $this->data($this->api->get('/api/environments/'.$environment.'/backups/runs/'.$run));
-    }
-
-    /**
-     * POST /api/environments/{environment}/backups/verify {full, key}: restic check
-     * with a read-data subset, or of everything with full.
-     *
-     * @return array<string, mixed> a run of the maintain job: {id, status, ...}, followed with runOf()
-     */
-    public function verify(string $environment, bool $full, string $key): array
-    {
-        return $this->data($this->api->post('/api/environments/'.$environment.'/backups/verify', ['full' => $full, 'key' => $key]));
-    }
-
-    /**
-     * POST /api/environments/{environment}/backups/restores
-     * {item{kind: database|bucket, name}, paths[], point: "run:<id>"|null, to: "new"|<target name>, overwrite, confirm: <name>|null, key}
+     * POST /api/environments/{environment}/backup-restores
+     * {key, type, point (run id), item (item id)|null, paths[], target{region, prefix, same_bucket}, confirm|null}
      *
      * @param  array<string, mixed>  $body
-     * @return array<string, mixed> an operation (kind backup.restore): {id, status, steps[], result{summary, target{kind, name}}, error_message}
+     * @return array<string, mixed> a restore: {id, type, status, point, item{id, name}, paths, target{kind, name, region, prefix, database, bucket, key, new},
+     *                              overwrite, confirmation_expires_at, bytes, objects, warnings[{code, message}], download_available, download_expires_at,
+     *                              can_switch_over, error_code, error_message, operation{id, status, steps[{name, status}]}}
      */
     public function restore(string $environment, array $body): array
     {
-        return $this->data($this->api->post('/api/environments/'.$environment.'/backups/restores', $body));
+        return $this->data($this->api->post('/api/environments/'.$environment.'/backup-restores', $body));
     }
 
     /**
-     * POST /api/environments/{environment}/backups/downloads
-     * {item{kind: database, name}|null, bucket|null, path|null, point|null, key}
+     * GET /api/backup-restores/{restore}
      *
-     * @param  array<string, mixed>  $body
-     * @return array<string, mixed> an operation (kind backup.dump) whose result holds
-     *                              download{url, filename, bytes, expires_at}: a presigned link into the customer's own bucket
+     * @return array<string, mixed> a restore, as restore() returns it
      */
-    public function download(string $environment, array $body): array
+    public function restoreOf(string $restore): array
     {
-        return $this->data($this->api->post('/api/environments/'.$environment.'/backups/downloads', $body));
+        return $this->data($this->api->get('/api/backup-restores/'.$restore));
     }
 
     /**
-     * GET /api/environments/{environment}/backups/kit: the Recovery Kit as
-     * the runner last wrote it, without a key. Brewless notes the hash as downloaded.
+     * POST /api/backup-restores/{restore}/confirm {confirm}: the second confirmation of an overwrite.
      *
-     * @return array<string, mixed> {files{<name>: <content>}, hash, written_at, links[{name, url, sha256}]}
+     * @return array<string, mixed> the restore
+     */
+    public function confirmRestore(string $restore, string $name): array
+    {
+        return $this->data($this->api->post('/api/backup-restores/'.$restore.'/confirm', ['confirm' => $name]));
+    }
+
+    /**
+     * GET /api/backup-restores/{restore}/download, once the restore completed.
+     *
+     * @return array<string, mixed> {url (https, presigned into the customer's own restore bucket), expires_at}
+     */
+    public function downloadLink(string $restore): array
+    {
+        return $this->data($this->api->get('/api/backup-restores/'.$restore.'/download'));
+    }
+
+    /**
+     * GET /api/environments/{environment}/recovery-kit
+     *
+     * @return array<string, mixed> {available, hash, downloaded_hash, downloaded_at, changed}
      */
     public function kit(string $environment): array
     {
-        return $this->data($this->api->get('/api/environments/'.$environment.'/backups/kit'));
+        return $this->data($this->api->get('/api/environments/'.$environment.'/recovery-kit'));
+    }
+
+    /**
+     * GET /api/environments/{environment}/recovery-kit/download: the kit as a zip,
+     * saved to the file. Brewless notes its hash as downloaded.
+     *
+     * @return string|null the kit's hash, from X-Recovery-Kit-Hash
+     */
+    public function downloadKit(string $environment, string $file): ?string
+    {
+        return $this->api->download('/api/environments/'.$environment.'/recovery-kit/download', $file, 'X-Recovery-Kit-Hash');
     }
 
     /**
@@ -127,7 +126,7 @@ final class Backups
     /**
      * GET /api/environments/{environment}/backups/recovery-keys/{request}
      *
-     * @return array<string, mixed> {id, status: pending|ready|failed|expired, ciphertext|null (base64), algorithm, key_ids{<destination>: <restic key id>}, error{code, message}|null}
+     * @return array<string, mixed> {id, status: pending|ready|expired, ciphertext|null (base64), algorithm, expires_at}
      */
     public function recoveryKey(string $environment, string $request): array
     {
@@ -135,8 +134,8 @@ final class Backups
     }
 
     /**
-     * POST /api/environments/{environment}/backups/recovery-keys/{request}/confirm {}:
-     * the person stored it. Brewless deletes the ciphertext and removes the keys it replaces.
+     * POST /api/environments/{environment}/backups/recovery-keys/{request}/confirm:
+     * the person stored it. Brewless forgets the ciphertext and removes the keys it replaces.
      *
      * @return array<string, mixed> {confirmed_at}
      */
@@ -146,69 +145,39 @@ final class Backups
     }
 
     /**
-     * GET /api/backup-destinations: the organisation's destinations, also those of one environment.
+     * GET /api/backups: the organisation's backup page; its destinations are the
+     * secondaries every environment can use.
      *
-     * @return list<array<string, mixed>> [{id, name, kind, role, environment|null (slug), region, endpoint, bucket, prefix,
-     *                                    object_lock, lock_mode, status, checked_at, last_error, independence[string]}]
+     * @return list<array<string, mixed>> [{id, name, kind, role, region, endpoint, bucket, prefix, path_style, tls_verify,
+     *                                    object_lock, lock_mode, lock_days, capabilities{...}, status: untested|testing|ok|failed, checked_at, last_error}]
      */
     public function destinations(): array
     {
-        return $this->list($this->api->get('/api/backup-destinations'));
+        $data = $this->data($this->api->get('/api/backups'));
+
+        return array_values(array_filter(is_array($data['destinations'] ?? null) ? $data['destinations'] : [], is_array(...)));
     }
 
     /**
-     * POST /api/backup-destinations {name, kind, environment_id|null, endpoint, region, bucket, prefix, path_style, tls_verify, object_lock}.
-     * No credential: the answer says where to write them.
+     * POST /api/backups/destinations {name, kind, endpoint, region, bucket, prefix, path_style, tls_verify, object_lock, access_key, secret_key}.
      *
      * @param  array<string, mixed>  $body
-     * @return array<string, mixed> a destination, with secrets[{name, path, region, project_id}]: one per project of the environments that use it
+     * @return array<string, mixed> the destination
      */
     public function addDestination(array $body): array
     {
-        return $this->data($this->api->post('/api/backup-destinations', $body));
+        return $this->data($this->api->post('/api/backups/destinations', $body));
     }
 
     /**
-     * POST /api/backup-destinations/{destination}/credentials {secrets[{project_id, region, secret_id, revision}]}:
-     * where the credentials are, never the credentials.
+     * POST /api/backups/destinations/{destination}/test: the runner's capability test,
+     * as a job in the customer's account. The outcome lands on the destination.
      *
-     * @param  list<array{project_id: string, region: string, secret_id: string, revision: int}>  $secrets
-     * @return array<string, mixed> the destination
+     * @return array<string, mixed> {request, destination}
      */
-    public function storedCredentials(string $destination, array $secrets): array
+    public function testDestination(string $destination): array
     {
-        return $this->data($this->api->post('/api/backup-destinations/'.$destination.'/credentials', ['secrets' => $secrets]));
-    }
-
-    /**
-     * POST /api/backup-destinations/{destination}/tests {environment_id|null, key}: the runner's
-     * connectivity and capability test, as a job in the customer's account.
-     *
-     * @return array<string, mixed> {id, status: pending|passed|failed, capabilities{put, get, list, delete, versioning, object_lock, lock_mode, multipart}|null, error{code, message}|null}
-     */
-    public function testDestination(string $destination, ?string $environment, string $key): array
-    {
-        return $this->data($this->api->post('/api/backup-destinations/'.$destination.'/tests', ['environment_id' => $environment, 'key' => $key]));
-    }
-
-    /**
-     * GET /api/backup-destinations/{destination}/tests/{test}
-     *
-     * @return array<string, mixed> a test, as testDestination() returns it
-     */
-    public function testOf(string $destination, string $test): array
-    {
-        return $this->data($this->api->get('/api/backup-destinations/'.$destination.'/tests/'.$test));
-    }
-
-    /**
-     * GET /api/operations/{operation}: the existing route every operation is followed by.
-     *
-     * @return array<string, mixed>
-     */
-    public function operation(string $operation): array
-    {
-        return $this->data($this->api->get('/api/operations/'.$operation));
+        return $this->data($this->api->post('/api/backups/destinations/'.$destination.'/test'));
     }
 
     /**
@@ -218,14 +187,5 @@ final class Backups
     private function data(array $answer): array
     {
         return is_array($answer['data'] ?? null) ? $answer['data'] : [];
-    }
-
-    /**
-     * @param  array<string, mixed>  $answer
-     * @return list<array<string, mixed>>
-     */
-    private function list(array $answer): array
-    {
-        return array_values(array_filter(is_array($answer['data'] ?? null) ? $answer['data'] : [], is_array(...)));
     }
 }

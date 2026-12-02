@@ -6,7 +6,6 @@ namespace App\Commands;
 
 use App\Commands\Concerns\FindsBackupDestinations;
 use Illuminate\Support\Sleep;
-use Illuminate\Support\Str;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 
@@ -24,8 +23,7 @@ final class BackupDestinationTestCommand extends Command
         'object_lock' => 'Object Lock',
     ];
 
-    protected $signature = 'backup:destination:test {name : The destination to test}
-        {--environment= : The environment whose runner tests it; needed when the name is used more than once}';
+    protected $signature = 'backup:destination:test {name : The destination to test}';
 
     protected $description = 'Test a backup destination from your own account: write, read, list, delete, versioning and Object Lock';
 
@@ -33,19 +31,21 @@ final class BackupDestinationTestCommand extends Command
     {
         return $this->attempt(function (): int {
             $backups = $this->destinationsApi();
-            $destination = $this->destinationNamed($backups, (string) $this->argument('name'), $this->option('environment'));
+            $name = (string) $this->argument('name');
+            $destination = $this->destinationNamed($backups, $name);
 
-            $this->line('  The runner in your Scaleway project tests '.$destination['name'].' on a test prefix, with the credentials in your Secret Manager.');
+            $this->line('  The runner in your Scaleway project tests '.$name.' on a test prefix, with the credentials in your Secret Manager.');
 
-            $test = $backups->testDestination((string) $destination['id'], $this->environmentId($this->option('environment')), 'cli-'.Str::lower(Str::random(24)));
+            $destination = $backups->testDestination((string) $destination['id'])['destination'] ?? $destination;
 
-            while (($test['status'] ?? 'pending') === 'pending') {
+            // The outcome lands on the destination once the runner reports it.
+            while (! is_array($destination) || ($destination['status'] ?? 'testing') === 'testing') {
                 Sleep::for(5)->seconds();
 
-                $test = $backups->testOf((string) $destination['id'], (string) $test['id']) ?: $test;
+                $destination = $this->destinationNamed($backups, $name);
             }
 
-            $capabilities = is_array($test['capabilities'] ?? null) ? $test['capabilities'] : [];
+            $capabilities = is_array($destination['capabilities'] ?? null) ? $destination['capabilities'] : [];
 
             foreach (self::CAPABILITIES as $key => $label) {
                 if (array_key_exists($key, $capabilities)) {
@@ -53,11 +53,11 @@ final class BackupDestinationTestCommand extends Command
                 }
             }
 
-            if (($test['status'] ?? '') !== 'passed') {
-                throw new RuntimeException(is_string($test['error']['message'] ?? null) ? $destination['name'].' did not pass: '.$test['error']['message'] : $destination['name'].' did not pass the test.');
+            if (($destination['status'] ?? '') !== 'ok') {
+                throw new RuntimeException(is_string($destination['last_error'] ?? null) && $destination['last_error'] !== '' ? $name.' did not pass: '.$destination['last_error'] : $name.' did not pass the test.');
             }
 
-            $this->components->info($destination['name'].' works.'.(($capabilities['object_lock'] ?? false) === true ? '' : ' It has no Object Lock: whoever holds its key can delete the backups in it.'));
+            $this->components->info($name.' works.'.(($capabilities['object_lock'] ?? false) === true ? '' : ' It has no Object Lock: whoever holds its key can delete the backups in it.'));
 
             return self::SUCCESS;
         });

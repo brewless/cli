@@ -35,19 +35,21 @@ final class BackupDownloadCommand extends Command
             }
 
             [$backups, $slug, $environment] = $this->backupsOf();
+            $status = $backups->status($environment);
+            $item = $database !== '' ? $this->item($status, $database, false) : $this->bucket($status);
 
             $this->line('  The runner in your Scaleway project writes it to your own bucket; it does not pass through Brewless.');
 
-            $operation = $this->followOperation($backups, $backups->download($environment, [
-                'item' => $database === '' ? null : ['kind' => 'database', 'name' => $database],
-                'bucket' => $this->option('bucket') ?: null,
-                'path' => $path === '' ? null : $path,
-                'point' => $this->point($this->option('point')),
+            $restore = $this->followRestore($backups, $backups->restore($environment, array_filter([
                 'key' => $this->idempotencyKey(),
-            ]));
-            $this->mustHaveSucceeded($operation, 'The download');
+                'type' => $database !== '' ? 'database_download' : 'file_download',
+                'point' => $this->point($this->option('point'), $status),
+                'item' => (string) $item['id'],
+                'paths' => $path === '' ? null : [$path],
+            ], static fn (mixed $value): bool => $value !== null)));
+            $this->mustHaveCompleted($restore, 'The download');
 
-            $download = is_array($operation['result']['download'] ?? null) ? $operation['result']['download'] : [];
+            $download = $backups->downloadLink((string) $restore['id']);
 
             if (! is_string($download['url'] ?? null) || ! str_starts_with($download['url'], 'https://')) {
                 throw new RuntimeException('Brewless gave no link to download it from.');
@@ -62,19 +64,42 @@ final class BackupDownloadCommand extends Command
                 return self::SUCCESS;
             }
 
-            $file = $this->target($download, $slug);
+            $file = $this->target($restore, $slug);
             $this->save($download['url'], $file);
 
-            $this->components->info('Saved to '.$file.(is_int($download['bytes'] ?? null) ? ' ('.number_format($download['bytes'] / 1048576, 1).' MB)' : '').'.');
+            $this->components->info('Saved to '.$file.(is_int($restore['bytes'] ?? null) ? ' ('.number_format($restore['bytes'] / 1048576, 1).' MB)' : '').'.');
 
             return self::SUCCESS;
         });
     }
 
     /**
-     * @param  array<string, mixed>  $download
+     * The bucket --path is in: the one --bucket names, or the only one there is.
+     *
+     * @param  array<string, mixed>  $status
+     * @return array<string, mixed>
      */
-    private function target(array $download, string $slug): string
+    private function bucket(array $status): array
+    {
+        $named = trim((string) $this->option('bucket'));
+
+        if ($named !== '') {
+            return $this->item($status, $named, true);
+        }
+
+        $buckets = array_values(array_filter($this->listOf($status['items'] ?? null), static fn (array $item): bool => ($item['kind'] ?? null) === 'bucket'));
+
+        if (count($buckets) !== 1) {
+            throw new RuntimeException($buckets === [] ? 'The backups of '.$this->argument('environment').' hold no bucket.' : 'Say which bucket the file is in: --bucket=<name>.');
+        }
+
+        return $buckets[0];
+    }
+
+    /**
+     * @param  array<string, mixed>  $restore
+     */
+    private function target(array $restore, string $slug): string
     {
         $output = $this->option('output');
 
@@ -82,7 +107,7 @@ final class BackupDownloadCommand extends Command
             return $output;
         }
 
-        $name = basename(is_string($download['filename'] ?? null) ? $download['filename'] : '');
+        $name = basename(is_string($restore['target']['key'] ?? null) ? $restore['target']['key'] : '');
 
         return preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $name) === 1 ? $name : 'brewless-backup-'.$slug.'.download';
     }

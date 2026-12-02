@@ -209,39 +209,39 @@ brewless mail:records production --check    # have the mailer look now
 Backups by Brewless run in your own cloud account: a runner in your Scaleway
 project copies your databases, buckets and configuration with restic into a
 bucket in another region, and to any second place you add. Brewless sees
-names, sizes and times; the data, the credentials of a destination and the
-recovery key never pass through it.
+names, sizes and times; the data and the recovery key never pass through it.
 
 ```bash
-brewless backup:status production              # last run, next run, protection, warnings
-brewless backup:list production                # recovery points per destination
+brewless backup:status production              # last run, protection, schedule, items, destinations
+brewless backup:list production                # recovery points, newest first
 brewless backup:run production --wait          # back up now and follow it
-brewless backup:verify production --full       # restic check, reading every byte
 brewless backup:restore production --database=shop-production --point=59ee   # into a new database
 brewless backup:restore production --bucket=shop-files --path=invoices/       # some files, into a new bucket
 brewless backup:download production --database=shop-production               # a .sql.zst from your own bucket
-brewless backup:kit production                 # the Recovery Kit: restore without Brewless
+brewless backup:kit production                 # the Recovery Kit as a zip: restore without Brewless
 brewless backup:recovery-key production        # a new recovery key, shown once, here
 ```
 
-A restore goes into a new resource unless `--to` names the database or
-bucket itself. Then it asks you to type that name, or takes it from
-`--force=<name>`, and a snapshot of what is there is taken first.
+A restore goes into a new database or bucket, from the newest recovery point
+unless `--point` names one. `--to=<the database itself>` overwrites it: you
+type its name twice (once to ask, once to start), or give it once to
+`--force=<name>`. Files can also go back into their own bucket, under a
+folder of their own: `--to=<the bucket> --path=... --prefix=restored`.
 
 The recovery key is made by the runner and encrypted with a key pair this
 machine makes for the occasion; Brewless only passes the ciphertext on. You
 are asked a few of its characters back before it counts as stored.
 
-A second destination (bunny.net, Hetzner, Backblaze B2 or any S3 service) is
-added from here. Its access key and secret key are asked without echo, or
-read from `BREWLESS_BACKUP_ACCESS_KEY` and `BREWLESS_BACKUP_SECRET_KEY`, and
-written straight into your Secret Manager with your own Scaleway key, like
-`env:push --direct`. Brewless keeps only where they are.
+A second destination for every environment (bunny.net, Hetzner, Backblaze B2
+or any S3 service) is added from here. Its access key and secret key are
+asked without echo, or read from `BREWLESS_BACKUP_ACCESS_KEY` and
+`BREWLESS_BACKUP_SECRET_KEY`. As from the console, Brewless writes them into
+the Secret Manager of every environment that backs up and keeps no copy.
 
 ```bash
-brewless backup:destination:add "Bunny DE" --kind=bunny --bucket=acme-backups
-brewless backup:destination:add Hetzner --endpoint=https://fsn1.your-objectstorage.com --region=fsn1 --bucket=acme --object-lock
-brewless backup:destination:test "Bunny DE"    # write, read, list, delete, versioning, Object Lock
+brewless backup:destination:add bunny-de --kind=bunny --bucket=acme-backups
+brewless backup:destination:add hetzner --endpoint=https://fsn1.your-objectstorage.com --region=fsn1 --bucket=acme --object-lock
+brewless backup:destination:test bunny-de      # write, read, list, delete, versioning, Object Lock
 brewless backup:destination:list
 ```
 

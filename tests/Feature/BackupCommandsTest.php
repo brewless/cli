@@ -13,9 +13,28 @@ beforeEach(function (): void {
 });
 
 const BACKUPS = 'https://acme.brewless.eu/cli/api/environments/env1/backups';
+const RESTORES = 'https://acme.brewless.eu/cli/api/environments/env1/backup-restores';
+const RESTORE = 'https://acme.brewless.eu/cli/api/backup-restores/rs1';
+const KIT = 'https://acme.brewless.eu/cli/api/environments/env1/recovery-kit';
 
 /**
- * The backups of production as Brewless reports them.
+ * A run as the history and the recovery points list it.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function backupRun(string $status, array $overrides = []): array
+{
+    return [
+        'id' => '01run', 'run_id' => '59ee', 'job_run_id' => 'job-1', 'kind' => 'backup', 'trigger' => 'schedule', 'status' => $status,
+        'started_at' => '2026-12-02T02:30:01Z', 'finished_at' => '2026-12-02T02:41:12Z', 'bytes_read' => 4194304, 'bytes_added' => 2097152,
+        'items' => 3, 'error_code' => null, 'error_message' => null,
+        ...$overrides,
+    ];
+}
+
+/**
+ * The Backups tab of production as Brewless answers it.
  *
  * @param  array<string, mixed>  $overrides
  * @return array<string, mixed>
@@ -23,41 +42,43 @@ const BACKUPS = 'https://acme.brewless.eu/cli/api/environments/env1/backups';
 function backupStatus(array $overrides = []): array
 {
     return [
-        'enabled' => true,
-        'protection' => 'protected',
-        'schedule' => ['kind' => 'daily', 'at' => '03:30', 'timezone' => 'Europe/Amsterdam'],
-        'retention' => ['last' => 3, 'hourly' => 0, 'daily' => 30, 'weekly' => 0, 'monthly' => 0, 'yearly' => 0],
-        'lock' => ['mode' => 'governance', 'days' => 37],
-        'secrets' => true,
-        'last_run' => ['id' => 'run1', 'status' => 'successful', 'trigger' => 'schedule', 'started_at' => '2026-12-02T02:30:01Z', 'finished_at' => '2026-12-02T02:41:12Z'],
-        'last_success_at' => '2026-12-02T02:41:12Z',
-        'next_run_at' => '2026-12-03T02:30:00Z',
-        'overdue' => false,
-        'items' => [['name' => 'shop-production', 'kind' => 'serverless_database', 'state' => 'protected'], ['name' => 'shop-cache', 'kind' => 'redis', 'state' => 'unsupported', 'reason' => 'no_export_api']],
-        'destinations' => [['id' => 'd1', 'name' => 'Primary', 'role' => 'primary', 'kind' => 'scaleway', 'region' => 'nl-ams', 'status' => 'ok']],
-        'estimate' => ['monthly_cents' => 120, 'currency' => 'EUR'],
-        'recovery_key_confirmed_at' => '2026-12-01T10:00:00Z',
-        'warnings' => [],
+        'policy' => [
+            'enabled' => true, 'schedule' => ['kind' => 'daily', 'at' => '03:30'], 'timezone' => 'Europe/Amsterdam',
+            'retention' => ['last' => 3, 'hourly' => 0, 'daily' => 30, 'weekly' => 0, 'monthly' => 0, 'yearly' => 0],
+            'include_secrets' => true, 'lock_mode' => 'governance',
+        ],
+        'setup' => ['status' => 'active', 'last_success_at' => '2026-12-02T02:41:12Z', 'overdue_since' => null],
+        'protection' => ['level' => 'partial', 'reasons' => ['unsupported_items']],
+        'estimate' => ['total' => 120],
+        'recovery_key' => ['confirmed_at' => '2026-12-01T10:00:00Z', 'needed' => false, 'waiting' => null],
+        'items' => [
+            ['id' => '01dbitem', 'name' => 'shop-production', 'kind' => 'serverless_database', 'state' => 'protected', 'reason' => null],
+            ['id' => '01bucket', 'name' => 'shop-files', 'kind' => 'bucket', 'state' => 'protected', 'reason' => null],
+            ['id' => '01cache', 'name' => 'shop-cache', 'kind' => 'cache', 'state' => 'unsupported', 'reason' => 'no_export_api'],
+        ],
+        'destinations' => [['id' => 'd1', 'name' => 'primary', 'role' => 'primary', 'kind' => 'scaleway', 'region' => 'nl-ams', 'status' => 'ok']],
+        'recovery_points' => [backupRun('successful')],
+        'history' => [backupRun('successful')],
         ...$overrides,
     ];
 }
 
 /**
+ * A restore as Brewless answers it.
+ *
  * @param  array<string, mixed>  $overrides
  * @return array<string, mixed>
  */
-function backupRun(string $status, array $overrides = []): array
+function backupRestore(string $status, array $overrides = []): array
 {
-    return ['id' => 'run2', 'status' => $status, 'items' => [], 'error' => null, ...$overrides];
-}
-
-/**
- * @param  array<string, mixed>  $result
- * @return array<string, mixed>
- */
-function backupOperation(string $status, array $result = [], ?string $error = null): array
-{
-    return ['id' => 'op1', 'status' => $status, 'steps' => [['name' => 'restore', 'label' => 'Restored from the snapshot', 'status' => $status === 'succeeded' ? 'succeeded' : 'pending']], 'result' => $result, 'error_message' => $error];
+    return [
+        'id' => 'rs1', 'type' => 'database_new', 'status' => $status, 'point' => '59ee', 'item' => ['id' => '01dbitem', 'name' => 'shop-production'],
+        'target' => ['kind' => 'database', 'name' => 'shop-production-restore-2612021200', 'new' => true],
+        'bytes' => null, 'warnings' => [], 'download_available' => false, 'can_switch_over' => $status === 'completed',
+        'error_message' => null,
+        'operation' => ['id' => 'op1', 'status' => $status === 'completed' ? 'succeeded' : 'running', 'steps' => [['name' => 'Restored from the snapshot', 'status' => $status === 'completed' ? 'succeeded' : 'pending']]],
+        ...$overrides,
+    ];
 }
 
 /**
@@ -77,114 +98,116 @@ function encryptForHandover(string $publicKey, string $message): string
     return base64_encode($ciphertext);
 }
 
-test('backup:status shows the last and next run, what is protected and where it goes', function (): void {
+test('backup:status shows the last run, what is protected and where it goes', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
-        BACKUPS => Http::response(['data' => backupStatus(['warnings' => ['Production and its backups share one Scaleway account.']])]),
+        BACKUPS => Http::response(['data' => backupStatus()]),
     ]);
 
     $this->artisan('backup:status', ['environment' => 'production'])
-        ->expectsOutputToContain('protected')
+        ->expectsOutputToContain('partly protected')
         ->expectsOutputToContain('daily at 03:30 (Europe/Amsterdam)')
         ->expectsOutputToContain('3 last, 30 daily')
-        ->expectsOutputToContain('governance, 37 days')
+        ->expectsOutputToContain('governance')
         ->expectsOutputToContain('about €1.20 a month')
         ->expectsOutputToContain('unsupported (no_export_api)')
-        ->expectsOutputToContain('share one Scaleway account')
+        ->expectsOutputToContain('Some items cannot be backed up yet.')
         ->assertSuccessful();
 });
 
-test('backup:status fails when the backups are overdue, and says when they are off', function (): void {
+test('backup:status fails when the backups are overdue or the last run failed, and says when they are off', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
         BACKUPS => Http::sequence()
-            ->push(['data' => backupStatus(['overdue' => true, 'protection' => 'unprotected'])])
-            ->push(['data' => ['enabled' => false]]),
+            ->push(['data' => backupStatus(['setup' => ['status' => 'active', 'last_success_at' => null, 'overdue_since' => '2026-12-02T06:00:00Z']])])
+            ->push(['data' => backupStatus(['history' => [backupRun('failed', ['error_message' => 'The runner may not read shop-files.'])]])])
+            ->push(['data' => backupStatus(['protection' => ['level' => 'off', 'reasons' => ['disabled', 'not_set_up']]])]),
     ]);
 
     $this->artisan('backup:status', ['environment' => 'production'])->expectsOutputToContain('are overdue')->assertFailed();
+    $this->artisan('backup:status', ['environment' => 'production'])->expectsOutputToContain('The runner may not read shop-files.')->assertFailed();
     $this->artisan('backup:status', ['environment' => 'production'])->expectsOutputToContain('Backups by Brewless are off for production.')->assertSuccessful();
 });
 
-test('backup:list shows the recovery points per destination', function (): void {
+test('backup:list shows the recovery points, newest first', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
-        BACKUPS.'/points' => Http::response(['data' => [
-            ['destination' => ['id' => 'd1', 'name' => 'Primary', 'role' => 'primary', 'kind' => 'scaleway', 'region' => 'nl-ams'], 'points' => [
-                ['point' => 'run:59ee', 'run_id' => '59ee', 'taken_at' => '2026-12-02T02:41:12Z', 'pinned' => true, 'items' => [['name' => 'shop-production', 'kind' => 'database'], ['name' => 'config', 'kind' => 'config']]],
-            ]],
-            ['destination' => ['id' => 'd2', 'name' => 'Bunny DE', 'role' => 'secondary', 'kind' => 'bunny', 'region' => 'de'], 'points' => []],
-        ]]),
+        BACKUPS => Http::sequence()
+            ->push(['data' => backupStatus(['recovery_points' => [backupRun('successful'), backupRun('partial', ['run_id' => '41ab'])]])])
+            ->push(['data' => backupStatus(['recovery_points' => []])]),
     ]);
 
     $this->artisan('backup:list', ['environment' => 'production'])
-        ->expectsOutputToContain('Primary')
-        ->expectsOutputToContain('shop-production, config')
-        ->expectsOutputToContain('No recovery point here yet.')
+        ->expectsOutputToContain('41ab')
+        ->expectsOutputToContain('Kept at: primary')
         ->assertSuccessful();
+
+    $this->artisan('backup:list', ['environment' => 'production'])->expectsOutputToContain('has no recovery point yet')->assertSuccessful();
 });
 
-test('backup:run starts a backup, and with --wait follows it to its end', function (): void {
+test('backup:run starts a backup, and with --wait follows its run to the end', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
-        BACKUPS.'/runs' => Http::response(['data' => backupRun('pending')], 201),
-        BACKUPS.'/runs/run2' => Http::sequence()
-            ->push(['data' => backupRun('running')])
-            ->push(['data' => backupRun('partial', ['items' => [
-                ['name' => 'shop-production', 'kind' => 'database', 'status' => 'successful'],
-                ['name' => 'shop-files', 'kind' => 'bucket', 'status' => 'failed', 'error' => ['code' => 'source_denied', 'message' => 'The runner may not read this bucket.']],
-            ]])]),
+        BACKUPS.'/runs' => Http::response(['data' => ['job_run_id' => 'job-2']], 202),
+        BACKUPS => Http::sequence()
+            // The runner has not reported yet: only an older run is there.
+            ->push(['data' => backupStatus()])
+            ->push(['data' => backupStatus(['history' => [backupRun('running', ['job_run_id' => 'job-2']), backupRun('successful')]])])
+            ->push(['data' => backupStatus(['history' => [backupRun('partial', ['job_run_id' => 'job-2', 'error_message' => 'shop-files: the runner may not read this bucket.']), backupRun('successful')]])]),
     ]);
 
     $this->artisan('backup:run', ['environment' => 'production'])->expectsOutputToContain('Follow it with: brewless backup:status production')->assertSuccessful();
 
     $this->artisan('backup:run', ['environment' => 'production', '--wait' => true])
+        ->expectsOutputToContain('waiting to start')
         ->expectsOutputToContain('running')
         ->expectsOutputToContain('partial: at least one item failed')
-        ->expectsOutputToContain('shop-files (bucket): The runner may not read this bucket.')
+        ->expectsOutputToContain('the runner may not read this bucket')
         ->assertFailed();
 
-    Http::assertSent(fn (Request $request): bool => $request->url() === BACKUPS.'/runs' && $request['trigger'] === 'cli' && str_starts_with($request['key'], 'cli-'));
+    Http::assertSent(fn (Request $request): bool => $request->url() === BACKUPS.'/runs' && $request->method() === 'POST');
 });
 
-test('backup:verify checks a sample, or everything with --full', function (): void {
+test('backup:run --wait says so when another run was already under way', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
-        BACKUPS.'/verify' => Http::response(['data' => backupRun('running')], 201),
-        BACKUPS.'/runs/run2' => Http::response(['data' => backupRun('successful')]),
+        BACKUPS.'/runs' => Http::response(['data' => ['job_run_id' => 'job-3']], 202),
+        // The overlap guard refused it: Brewless records it as successful, with refused_overlap.
+        BACKUPS => Http::response(['data' => backupStatus(['history' => [backupRun('successful', ['job_run_id' => 'job-3', 'error_code' => 'refused_overlap'])]])]),
     ]);
 
-    $this->artisan('backup:verify', ['environment' => 'production', '--full' => true])
-        ->expectsOutputToContain('every byte')
-        ->expectsOutputToContain('The backups of production are sound.')
+    $this->artisan('backup:run', ['environment' => 'production', '--wait' => true])
+        ->expectsOutputToContain('was already running, so this one did not start')
         ->assertSuccessful();
-
-    Http::assertSent(fn (Request $request): bool => $request->url() === BACKUPS.'/verify' && $request['full'] === true);
 });
 
-test('backup:restore restores into a new database by default and never asks to overwrite', function (): void {
+test('backup:restore restores the newest point into a new database by default and never asks to overwrite', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
-        BACKUPS.'/restores' => Http::response(['data' => backupOperation('running')], 201),
-        '*/cli/api/operations/op1' => Http::response(['data' => backupOperation('succeeded', ['summary' => 'Restored shop-production into a new database.', 'target' => ['kind' => 'serverless_database', 'name' => 'shop-restore-0212'], 'next' => 'Check it, then switch to it in the console.'])]),
+        BACKUPS => Http::response(['data' => backupStatus()]),
+        RESTORES => Http::response(['data' => backupRestore('queued')], 201),
+        RESTORE => Http::sequence()->push(['data' => backupRestore('running')])->push(['data' => backupRestore('completed')]),
     ]);
 
-    $this->artisan('backup:restore', ['environment' => 'production', '--database' => 'shop-production', '--point' => '59ee'])
-        ->expectsOutputToContain('Production is not touched.')
+    $this->artisan('backup:restore', ['environment' => 'production', '--database' => 'shop-production'])
+        ->expectsOutputToContain('as of 59ee into a new database. Production is not touched.')
         ->expectsOutputToContain('Restored from the snapshot')
-        ->expectsOutputToContain('Restored into: shop-restore-0212')
-        ->expectsOutputToContain('switch to it in the console')
+        ->expectsOutputToContain('Restored into: shop-production-restore-2612021200')
+        ->expectsOutputToContain('from the Backups tab in the console')
         ->assertSuccessful();
 
-    Http::assertSent(fn (Request $request): bool => $request->url() === BACKUPS.'/restores'
-        && $request['item'] === ['kind' => 'database', 'name' => 'shop-production']
-        && $request['point'] === 'run:59ee' && $request['to'] === 'new' && $request['overwrite'] === false && $request['confirm'] === null);
+    Http::assertSent(fn (Request $request): bool => $request->url() === RESTORES
+        && $request['type'] === 'database_new' && $request['item'] === '01dbitem' && $request['point'] === '59ee'
+        && ! isset($request['confirm']) && str_starts_with($request['key'], 'cli-'));
 });
 
-test('backup:restore overwrites only after the name is typed, or given to --force', function (): void {
+test('backup:restore overwrites only after the name is typed twice, or given to --force', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
-        BACKUPS.'/restores' => Http::response(['data' => backupOperation('succeeded', ['summary' => 'Restored.'])], 201),
+        BACKUPS => Http::response(['data' => backupStatus()]),
+        RESTORES => Http::response(['data' => backupRestore('awaiting_confirmation', ['type' => 'database_existing'])], 202),
+        RESTORE.'/confirm' => Http::response(['data' => backupRestore('running', ['type' => 'database_existing'])]),
+        RESTORE => Http::response(['data' => backupRestore('completed', ['type' => 'database_existing', 'can_switch_over' => false])]),
     ]);
 
     $this->artisan('backup:restore', ['environment' => 'production', '--database' => 'shop-production', '--to' => 'shop-production'])
@@ -193,39 +216,56 @@ test('backup:restore overwrites only after the name is typed, or given to --forc
         ->expectsOutputToContain('Nothing was restored.')
         ->assertSuccessful();
 
-    Http::assertNotSent(fn (Request $request): bool => $request->url() === BACKUPS.'/restores');
+    Http::assertNotSent(fn (Request $request): bool => $request->url() === RESTORES);
+
+    $this->artisan('backup:restore', ['environment' => 'production', '--database' => 'shop-production', '--to' => 'shop-production'])
+        ->expectsQuestion('Type the name of the database to overwrite it', 'shop-production')
+        ->expectsQuestion('Type the name once more to start the overwrite', 'shop-production')
+        ->expectsOutputToContain('The restore is done.')
+        ->assertSuccessful();
 
     $this->artisan('backup:restore', ['environment' => 'production', '--database' => 'shop-production', '--to' => 'shop-production', '--force' => 'shop-staging'])
         ->expectsOutputToContain('but the restore overwrites shop-production')
         ->assertFailed();
 
     $this->artisan('backup:restore', ['environment' => 'production', '--database' => 'shop-production', '--to' => 'shop-production', '--force' => 'shop-production'])
-        ->expectsOutputToContain('Restored.')
+        ->expectsOutputToContain('The restore is done.')
         ->assertSuccessful();
 
-    Http::assertSent(fn (Request $request): bool => $request->url() === BACKUPS.'/restores' && $request['overwrite'] === true && $request['confirm'] === 'shop-production');
+    Http::assertSent(fn (Request $request): bool => $request->url() === RESTORES && $request['type'] === 'database_existing' && $request['confirm'] === 'shop-production');
+    Http::assertSent(fn (Request $request): bool => $request->url() === RESTORE.'/confirm' && $request['confirm'] === 'shop-production');
 });
 
-test('backup:restore wants one thing to restore, and passes on a failed restore', function (): void {
+test('backup:restore wants one thing to restore into a new or its own resource, and passes on a failed restore', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
-        BACKUPS.'/restores' => Http::response(['data' => backupOperation('failed', [], 'The recovery point is not at that destination.')], 201),
+        BACKUPS => Http::response(['data' => backupStatus()]),
+        RESTORES => Http::response(['data' => backupRestore('failed', ['type' => 'files', 'error_message' => 'The recovery point is not at that destination.'])], 201),
     ]);
 
     $this->artisan('backup:restore', ['environment' => 'production'])->expectsOutputToContain('--database=<name> or --bucket=<name>')->assertFailed();
     $this->artisan('backup:restore', ['environment' => 'production', '--database' => 'a', '--path' => ['x']])->expectsOutputToContain('a database is restored whole')->assertFailed();
-    $this->artisan('backup:restore', ['environment' => 'production', '--bucket' => 'shop-files', '--path' => ['invoices/']])->expectsOutputToContain('not at that destination')->assertFailed();
+    $this->artisan('backup:restore', ['environment' => 'production', '--database' => 'shop-production', '--to' => 'shop-staging'])->expectsOutputToContain('never into another one')->assertFailed();
+    $this->artisan('backup:restore', ['environment' => 'production', '--bucket' => 'shop-files', '--to' => 'shop-files'])->expectsOutputToContain('give --path and --prefix=<folder>')->assertFailed();
+    $this->artisan('backup:restore', ['environment' => 'production', '--database' => 'nothing-here'])->expectsOutputToContain('have no database called nothing-here')->assertFailed();
 
-    Http::assertSent(fn (Request $request): bool => $request->url() === BACKUPS.'/restores' && $request['paths'] === ['invoices/'] && $request['item']['kind'] === 'bucket');
+    $this->artisan('backup:restore', ['environment' => 'production', '--bucket' => 'shop-files', '--path' => ['invoices/'], '--to' => 'shop-files', '--prefix' => 'restored', '--point' => 'run:41ab'])
+        ->expectsOutputToContain('not at that destination')
+        ->assertFailed();
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === RESTORES && $request['type'] === 'files' && $request['item'] === '01bucket'
+        && $request['paths'] === ['invoices/'] && $request['point'] === '41ab' && $request['target'] === ['prefix' => 'restored', 'same_bucket' => true]);
 });
 
 test('backup:download saves the dump from the link into your own bucket, or only prints it', function (): void {
-    $link = 'https://brewless-backup-1f116b86341d-fr-par.s3.fr-par.scw.cloud/downloads/shop-production.sql.zst?X-Amz-Signature=abc';
+    $link = 'https://brewless-restore-1f116b86341d-fr-par.s3.fr-par.scw.cloud/restores/shop-production.sql.zst?X-Amz-Signature=abc';
 
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
-        BACKUPS.'/downloads' => Http::response(['data' => backupOperation('succeeded', ['download' => ['url' => $link, 'filename' => 'shop-production.sql.zst', 'bytes' => 2097152, 'expires_at' => '2026-12-02T12:00:00Z']])], 201),
-        'https://brewless-backup-1f116b86341d-fr-par.s3.fr-par.scw.cloud/*' => Http::response('dump-bytes'),
+        BACKUPS => Http::response(['data' => backupStatus()]),
+        RESTORES => Http::response(['data' => backupRestore('completed', ['type' => 'database_download', 'target' => ['kind' => 'download', 'key' => 'restores/rs1/shop-production.sql.zst'], 'bytes' => 2097152, 'download_available' => true])], 201),
+        RESTORE.'/download' => Http::response(['data' => ['url' => $link, 'expires_at' => '2026-12-02T12:00:00Z']]),
+        'https://brewless-restore-1f116b86341d-fr-par.s3.fr-par.scw.cloud/*' => Http::response('dump-bytes'),
     ]);
 
     $this->artisan('backup:download', ['environment' => 'production', '--database' => 'shop-production'])
@@ -240,30 +280,66 @@ test('backup:download saves the dump from the link into your own bucket, or only
         ->expectsOutputToContain($link)
         ->assertSuccessful();
 
-    Http::assertSent(fn (Request $request): bool => $request->url() === BACKUPS.'/downloads' && $request['path'] === 'invoices/1.pdf' && $request['item'] === null);
+    Http::assertSent(fn (Request $request): bool => $request->url() === RESTORES && $request['type'] === 'database_download' && $request['item'] === '01dbitem');
+    Http::assertSent(fn (Request $request): bool => $request->url() === RESTORES && $request['type'] === 'file_download' && $request['item'] === '01bucket' && $request['paths'] === ['invoices/1.pdf']);
     $this->artisan('backup:download', ['environment' => 'production'])->expectsOutputToContain('--database=<name> or --path=<key>')->assertFailed();
 });
 
-test('backup:kit writes the Recovery Kit to a folder and nothing outside it', function (): void {
-    $folder = $this->home.'/kit';
+test('backup:download leaves a file that is there alone when the download fails', function (): void {
+    file_put_contents($this->project.'/keep.sql.zst', 'my own file');
 
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
-        BACKUPS.'/kit' => Http::sequence()
-            ->push(['data' => ['files' => ['RECOVERY.md' => '# Recovery', 'recovery.json' => '{"version":1}', '../outside.txt' => 'no'], 'hash' => 'sha256:1', 'written_at' => '2026-12-02T02:41:12Z', 'links' => [['name' => 'brewless-backup linux/amd64', 'url' => 'https://github.com/brewless/backup/releases/download/v1.0.0/brewless-backup-linux-amd64', 'sha256' => 'ab12']]]])
-            ->push(['data' => ['files' => []]]),
+        BACKUPS => Http::response(['data' => backupStatus()]),
+        RESTORES => Http::response(['data' => backupRestore('completed', ['type' => 'database_download', 'download_available' => true])], 201),
+        RESTORE.'/download' => Http::response(['data' => ['url' => 'https://bucket.s3.fr-par.scw.cloud/dump?X-Amz-Signature=abc', 'expires_at' => '2026-12-02T12:00:00Z']]),
+        'https://bucket.s3.fr-par.scw.cloud/*' => Http::response('<Error>Request has expired</Error>', 403),
     ]);
 
-    $this->artisan('backup:kit', ['environment' => 'production', '--output' => $folder])
-        ->expectsOutputToContain('(2 files')
+    $this->artisan('backup:download', ['environment' => 'production', '--database' => 'shop-production', '--output' => 'keep.sql.zst'])
+        ->expectsOutputToContain('The link may have expired')
+        ->assertFailed();
+
+    expect(file_get_contents($this->project.'/keep.sql.zst'))->toBe('my own file')
+        ->and(file_exists($this->project.'/keep.sql.zst.part'))->toBeFalse();
+});
+
+test('backup:kit saves the Recovery Kit as a zip, and says when there is none yet', function (): void {
+    $zip = $this->home.'/kit.zip';
+
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        KIT => Http::sequence()
+            ->push(['data' => ['available' => true, 'hash' => 'sha256:1', 'downloaded_hash' => null, 'downloaded_at' => null, 'changed' => true]])
+            ->push(['data' => ['available' => false, 'hash' => null, 'downloaded_hash' => null, 'downloaded_at' => null, 'changed' => false]]),
+        KIT.'/download' => Http::response('PK-zip-bytes', 200, ['Content-Type' => 'application/zip', 'X-Recovery-Kit-Hash' => 'sha256:1']),
+    ]);
+
+    $this->artisan('backup:kit', ['environment' => 'production', '--output' => $zip])
+        ->expectsOutputToContain('(sha256:1)')
         ->expectsOutputToContain('It holds no key')
-        ->expectsOutputToContain('sha256 ab12')
         ->assertSuccessful();
 
-    expect(File::get($folder.'/RECOVERY.md'))->toBe('# Recovery')
-        ->and(File::exists($this->home.'/outside.txt'))->toBeFalse();
+    expect(File::get($zip))->toBe('PK-zip-bytes')
+        ->and(substr(sprintf('%o', fileperms($zip)), -4))->toBe('0600');
 
     $this->artisan('backup:kit', ['environment' => 'production'])->expectsOutputToContain('after the first successful backup')->assertFailed();
+});
+
+test('backup:kit leaves a zip that is there alone when Brewless refuses the download', function (): void {
+    $zip = $this->home.'/kit.zip';
+    file_put_contents($zip, 'older kit');
+
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        KIT => Http::response(['data' => ['available' => true]]),
+        KIT.'/download' => Http::response(['message' => 'This action is unauthorized.'], 403),
+    ]);
+
+    $this->artisan('backup:kit', ['environment' => 'production', '--output' => $zip])->assertFailed();
+
+    expect(File::get($zip))->toBe('older kit')
+        ->and(file_exists($zip.'.part'))->toBeFalse();
 });
 
 test('backup:recovery-key decrypts the handover on this machine, asks part of it back and confirms', function (): void {
@@ -305,27 +381,14 @@ test('backup:recovery-key says so when the runner made no key, and confirms noth
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
         BACKUPS.'/recovery-keys' => Http::response(['data' => ['id' => 'req1', 'status' => 'pending']], 201),
-        BACKUPS.'/recovery-keys/req1' => Http::response(['data' => ['id' => 'req1', 'status' => 'failed', 'error' => ['code' => 'destination_denied', 'message' => 'A destination refused the new key.']]]),
+        BACKUPS.'/recovery-keys/req1' => Http::response(['data' => ['id' => 'req1', 'status' => 'expired']]),
     ]);
 
     $this->artisan('backup:recovery-key', ['environment' => 'production'])
-        ->expectsOutputToContain('The runner made no recovery key: A destination refused the new key.')
+        ->expectsOutputToContain('The runner made no recovery key in time.')
         ->assertFailed();
 
     Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/confirm'));
-});
-
-test('export names the backup destinations, without their credentials', function (): void {
-    $folder = $this->home.'/export';
-
-    Http::fake([
-        '*/cli/api/applications' => Http::response(applications()),
-        '*/environments/env1/export' => Http::response(['data' => ['files' => ['README.md' => '#'], 'summary' => ['resources' => 1, 'releases' => 0, 'variables' => 0, 'backup_destinations' => ['Primary', 'Bunny DE']]]]),
-    ]);
-
-    $this->artisan('export', ['environment' => 'production', '--output' => $folder])
-        ->expectsOutputToContain('Backups go to: Primary, Bunny DE. Their credentials stay in your Secret Manager.')
-        ->assertSuccessful();
 });
 
 test('backup:recovery-key does not confirm a key that was typed back wrong', function (): void {
@@ -355,35 +418,4 @@ test('backup:recovery-key does not confirm a key that was typed back wrong', fun
         ->assertFailed();
 
     Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/confirm'));
-});
-
-test('backup:download leaves a file that is there alone when the download fails', function (): void {
-    file_put_contents($this->project.'/keep.sql.zst', 'my own file');
-
-    Http::fake([
-        '*/cli/api/applications' => Http::response(applications()),
-        BACKUPS.'/downloads' => Http::response(['data' => backupOperation('succeeded', ['download' => ['url' => 'https://bucket.s3.fr-par.scw.cloud/dump?X-Amz-Signature=abc', 'expires_at' => '2026-12-02T12:00:00Z']])], 201),
-        'https://bucket.s3.fr-par.scw.cloud/*' => Http::response('<Error>Request has expired</Error>', 403),
-    ]);
-
-    $this->artisan('backup:download', ['environment' => 'production', '--database' => 'shop-production', '--output' => 'keep.sql.zst'])
-        ->expectsOutputToContain('The link may have expired')
-        ->assertFailed();
-
-    expect(file_get_contents($this->project.'/keep.sql.zst'))->toBe('my own file')
-        ->and(file_exists($this->project.'/keep.sql.zst.part'))->toBeFalse();
-});
-
-test('backup:kit fails when a file of the kit cannot be written', function (): void {
-    $folder = $this->home.'/kit';
-    mkdir($folder.'/RECOVERY.md', 0700, true);
-
-    Http::fake([
-        '*/cli/api/applications' => Http::response(applications()),
-        BACKUPS.'/kit' => Http::response(['data' => ['files' => ['RECOVERY.md' => '# Recovery']]]),
-    ]);
-
-    $this->artisan('backup:kit', ['environment' => 'production', '--output' => $folder])
-        ->expectsOutputToContain('The Recovery Kit in '.$folder.' is incomplete.')
-        ->assertFailed();
 });

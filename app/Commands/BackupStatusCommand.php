@@ -13,47 +13,59 @@ final class BackupStatusCommand extends Command
 
     private const array PROTECTION = [
         'protected' => '<fg=green>protected</>',
-        'partly' => '<fg=yellow>partly protected</>',
-        'unprotected' => '<fg=red>not protected</>',
+        'partial' => '<fg=yellow>partly protected</>',
+        'setting_up' => '<fg=yellow>being set up</>',
+        'off' => '<fg=red>not protected</>',
+    ];
+
+    /** Why an environment is not fully protected, in words. */
+    private const array REASONS = [
+        'no_success_yet' => 'No backup has succeeded yet.',
+        'overdue' => 'No backup succeeded in time.',
+        'unsupported_items' => 'Some items cannot be backed up yet.',
+        'failing_items' => 'Some items failed in the last run.',
     ];
 
     protected $signature = 'backup:status {environment : The environment whose backups to show}';
 
-    protected $description = 'Show the backups of an environment: last run, next run, protection and warnings';
+    protected $description = 'Show the backups of an environment: last run, protection, schedule and what is backed up where';
 
     public function handle(): int
     {
         return $this->attempt(function (): int {
             [$backups, $slug, $environment] = $this->backupsOf();
             $status = $backups->status($environment);
+            $policy = is_array($status['policy'] ?? null) ? $status['policy'] : [];
+            $setup = is_array($status['setup'] ?? null) ? $status['setup'] : [];
+            $level = is_string($status['protection']['level'] ?? null) ? $status['protection']['level'] : 'off';
 
-            if (($status['enabled'] ?? false) !== true) {
+            if ($level === 'off') {
                 $this->components->info('Backups by Brewless are off for '.$slug.'.');
-                $this->line('  Switch them on under backup: in brewless.yml, or for test environments in the console, then run: brewless deploy '.$slug);
+                $this->line('  Switch them on under backup: in brewless.yml, or in the console on the Backups tab, then run: brewless deploy '.$slug);
 
                 return self::SUCCESS;
             }
 
-            $protection = is_string($status['protection'] ?? null) ? $status['protection'] : 'unprotected';
-            $last = is_array($status['last_run'] ?? null) ? $status['last_run'] : null;
+            $runs = array_values(array_filter($this->listOf($status['history'] ?? null), static fn (array $run): bool => ($run['kind'] ?? null) === 'backup'));
+            $last = $runs[0] ?? null;
+            $overdue = is_string($setup['overdue_since'] ?? null);
 
             $this->newLine();
-            $this->line('  Backups of <options=bold>'.$slug.'</>: '.(self::PROTECTION[$protection] ?? $protection));
+            $this->line('  Backups of <options=bold>'.$slug.'</>: '.(self::PROTECTION[$level] ?? $level));
             $this->newLine();
             $this->components->twoColumnDetail('Last run', $last === null ? 'none yet' : $this->localMoment($last['finished_at'] ?? $last['started_at'] ?? null).', '.$this->runState($last['status'] ?? null));
-            $this->components->twoColumnDetail('Last success', $this->localMoment($status['last_success_at'] ?? null) ?: 'none yet');
-            $this->components->twoColumnDetail('Next run', $this->localMoment($status['next_run_at'] ?? null) ?: 'not planned');
-            $this->components->twoColumnDetail('Schedule', $this->scheduleLine(is_array($status['schedule'] ?? null) ? $status['schedule'] : []));
-            $this->components->twoColumnDetail('Keeps', $this->retention(is_array($status['retention'] ?? null) ? $status['retention'] : []));
-            $this->components->twoColumnDetail('Object Lock', is_array($status['lock'] ?? null) ? ($status['lock']['mode'] ?? '').', '.($status['lock']['days'] ?? '?').' days' : 'off');
-            $this->components->twoColumnDetail('Variables in the backup', ($status['secrets'] ?? true) === false ? 'no' : 'yes');
-            $this->components->twoColumnDetail('Recovery key stored', is_string($status['recovery_key_confirmed_at'] ?? null) ? $this->localMoment($status['recovery_key_confirmed_at']) : '<fg=red>not confirmed</>');
+            $this->components->twoColumnDetail('Last success', $this->localMoment($setup['last_success_at'] ?? null) ?: 'none yet');
+            $this->components->twoColumnDetail('Schedule', $this->scheduleLine(is_array($policy['schedule'] ?? null) ? $policy['schedule'] : [], $policy['timezone'] ?? null));
+            $this->components->twoColumnDetail('Keeps', $this->retention(is_array($policy['retention'] ?? null) ? $policy['retention'] : []));
+            $this->components->twoColumnDetail('Object Lock', in_array($policy['lock_mode'] ?? 'none', ['governance', 'compliance'], true) ? (string) $policy['lock_mode'] : 'off');
+            $this->components->twoColumnDetail('Variables in the backup', ($policy['include_secrets'] ?? true) === false ? 'no' : 'yes');
+            $this->components->twoColumnDetail('Recovery key stored', is_string($status['recovery_key']['confirmed_at'] ?? null) ? $this->localMoment($status['recovery_key']['confirmed_at']) : '<fg=red>not confirmed</>');
 
-            if (is_int($status['estimate']['monthly_cents'] ?? null)) {
-                $this->components->twoColumnDetail('Estimate', 'about €'.number_format($status['estimate']['monthly_cents'] / 100, 2).' a month, paid to your provider');
+            if (is_int($status['estimate']['total'] ?? null)) {
+                $this->components->twoColumnDetail('Estimate', 'about €'.number_format($status['estimate']['total'] / 100, 2).' a month, paid to your provider');
             }
 
-            $items = array_values(array_filter(is_array($status['items'] ?? null) ? $status['items'] : [], is_array(...)));
+            $items = $this->listOf($status['items'] ?? null);
 
             if ($items !== []) {
                 $this->newLine();
@@ -64,7 +76,7 @@ final class BackupStatusCommand extends Command
                 ], $items));
             }
 
-            $destinations = array_values(array_filter(is_array($status['destinations'] ?? null) ? $status['destinations'] : [], is_array(...)));
+            $destinations = $this->listOf($status['destinations'] ?? null);
 
             if ($destinations !== []) {
                 $this->table(['Destination', 'Role', 'Where', 'State'], array_map(static fn (array $destination): array => [
@@ -75,14 +87,20 @@ final class BackupStatusCommand extends Command
                 ], $destinations));
             }
 
-            foreach (is_array($status['warnings'] ?? null) ? $status['warnings'] : [] as $warning) {
-                if (is_string($warning) && $warning !== '') {
-                    $this->components->warn($warning);
+            foreach (is_array($status['protection']['reasons'] ?? null) ? $status['protection']['reasons'] : [] as $reason) {
+                if (is_string($reason) && isset(self::REASONS[$reason]) && $reason !== 'overdue') {
+                    $this->components->warn(self::REASONS[$reason]);
                 }
             }
 
-            if (($status['overdue'] ?? false) === true || in_array($last['status'] ?? null, ['failed', 'partial'], true)) {
-                $this->components->error(($status['overdue'] ?? false) === true ? 'No backup succeeded in time: the backups of '.$slug.' are overdue.' : 'The last run did not succeed. See it with: brewless backup:list '.$slug);
+            if (($status['recovery_key']['needed'] ?? false) === true) {
+                $this->components->warn('Store a recovery key, or nobody can read these backups once the key in your Secret Manager is gone: brewless backup:recovery-key '.$slug);
+            }
+
+            if ($overdue || in_array($last['status'] ?? null, ['failed', 'partial'], true)) {
+                $this->components->error($overdue
+                    ? 'No backup succeeded in time: the backups of '.$slug.' are overdue.'
+                    : 'The last run did not succeed'.(is_string($last['error_message'] ?? null) ? ': '.$last['error_message'] : '.'));
 
                 return self::FAILURE;
             }
@@ -94,14 +112,13 @@ final class BackupStatusCommand extends Command
     /**
      * @param  array<string, mixed>  $schedule
      */
-    private function scheduleLine(array $schedule): string
+    private function scheduleLine(array $schedule, mixed $timezone): string
     {
-        $zone = is_string($schedule['timezone'] ?? null) ? ' ('.$schedule['timezone'].')' : '';
+        $zone = is_string($timezone) ? ' ('.$timezone.')' : '';
 
         return match ($schedule['kind'] ?? null) {
             'daily' => 'daily at '.($schedule['at'] ?? '?').$zone,
             'hourly' => 'hourly at minute '.($schedule['minute'] ?? 0).$zone,
-            'cron' => 'cron '.($schedule['expression'] ?? '?').$zone,
             default => 'unknown',
         };
     }
@@ -113,9 +130,9 @@ final class BackupStatusCommand extends Command
     {
         $parts = [];
 
-        foreach (['last' => 'last', 'hourly' => 'hourly', 'daily' => 'daily', 'weekly' => 'weekly', 'monthly' => 'monthly', 'yearly' => 'yearly'] as $key => $word) {
+        foreach (['last', 'hourly', 'daily', 'weekly', 'monthly', 'yearly'] as $key) {
             if (is_int($retention[$key] ?? null) && $retention[$key] > 0) {
-                $parts[] = $retention[$key].' '.$word;
+                $parts[] = $retention[$key].' '.$key;
             }
         }
 

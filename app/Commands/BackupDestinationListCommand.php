@@ -15,7 +15,7 @@ final class BackupDestinationListCommand extends Command
 
     protected $signature = 'backup:destination:list';
 
-    protected $description = 'List where the backups of the organisation go, with what each protects against';
+    protected $description = 'List the second places the backups of the organisation go to';
 
     public function handle(): int
     {
@@ -23,18 +23,15 @@ final class BackupDestinationListCommand extends Command
             $destinations = $this->destinationsApi()->destinations();
 
             if ($destinations === []) {
-                $this->components->info('No backup destination yet. Backups by Brewless make their primary destination themselves; add a second one with: brewless backup:destination:add');
+                $this->components->info('No second backup destination yet. Backups by Brewless make their primary destination themselves; add another with: brewless backup:destination:add');
 
                 return self::SUCCESS;
             }
 
-            $this->table(['Name', 'Role', 'For', 'Where', 'Object Lock', 'Independent of production', 'State'], array_map(fn (array $destination): array => [
+            $this->table(['Name', 'Where', 'Object Lock', 'State'], array_map(fn (array $destination): array => [
                 $destination['name'] ?? '',
-                $destination['role'] ?? '',
-                is_string($destination['environment'] ?? null) ? $destination['environment'] : 'every environment',
                 trim(($destination['kind'] ?? '').' '.($destination['region'] ?? '').' '.($destination['bucket'] ?? '').(is_string($destination['prefix'] ?? null) && $destination['prefix'] !== '' ? '/'.$destination['prefix'] : '')),
                 ($destination['object_lock'] ?? false) === true ? (string) ($destination['lock_mode'] ?? 'on') : 'off',
-                implode(', ', array_filter(is_array($destination['independence'] ?? null) ? $destination['independence'] : [], is_string(...))),
                 ($destination['status'] ?? '').(is_string($destination['checked_at'] ?? null) ? ', tested '.$this->localMoment($destination['checked_at']) : ''),
             ], $destinations));
 
@@ -44,7 +41,7 @@ final class BackupDestinationListCommand extends Command
                 }
             }
 
-            $this->line('  The credentials of a destination stay in your Secret Manager; Brewless keeps only where they are.');
+            $this->line('  Each environment\'s primary destination shows with: brewless backup:status <environment>');
 
             return self::SUCCESS;
         });
