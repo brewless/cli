@@ -6,6 +6,7 @@ behaves only changes in a major version.
 
 ## 1.11.0 (2026-12-02)
 
+- `init` recognises a Laravel for Go application by `go.mod` requiring `go.laravel.com`, writes `framework: laravel-go` and asks no PHP version (BL-452). `tinker` names Laravel for Go when it refuses: a Go application has no tinker (BL-456).
 - `backup:switch on|off` switches backups on or off for the application of `brewless.yml` (BL-396). Backups are opt-in: on backs up its production environments only, a test environment stays off until it is switched on on its own Backups tab, and an environment's own choice wins. Without a state it shows the switch and, per environment, whether backups are on and why. Switching off asks for the code Brewless mails you when it would stop backups that run. Needs Brewless with the application switch.
 - `db:adopt <environment> <instance> --database=<name> [--all-databases] [--exclude=<name>]` takes a Managed Database instance you made yourself into an environment, so its backups reach it (BL-398). Nothing is made in the instance. With `--all-databases` the backups take every database on it, each on its own, such as one per organisation. Needs Brewless with database adoption.
 
