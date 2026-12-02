@@ -7,6 +7,7 @@ behaves only changes in a major version.
 ## Unreleased
 
 - `dr:plan <environment> --region=<region>` shows what rebuilding an environment in another region from its backups would take: the recovery point, where each resource lands and what replaces what the region lacks, an estimate at list prices, the steps and what cannot be done (BL-401). It changes nothing. Needs Brewless with disaster recovery switched on; until then it says so.
+- Setting an environment up shows the line for the bucket for backups only when `brewless.yml` asks for `backup.bucket`, not when `backup` only holds the settings of backups by Brewless (BL-404). The settings of that bucket directly under `backup` (`backup.region`, `backup.expire_days`, …) and `backup: false` are deprecated: Brewless still reads them, `plan` and `deploy` show a deprecation line, and a later release refuses them. Write them under `backup.bucket`, and `backup.bucket: false` for no bucket.
 
 ## 1.9.1 (2026-12-02)
 
