@@ -149,17 +149,20 @@ test('tinker runs a line of PHP in an environment, quoted so it arrives as typed
         && $request['command'] === 'tinker --execute="App\\\\Models\\\\User::where(\"name\", \'Ada\')->count()"');
 });
 
-test('tinker is refused for a Laravel for Rust application before anything is asked, with the command that does work', function (): void {
-    (new Project('acme', 'shop', 'laravel-rust'))->write((string) getcwd());
+test('tinker is refused for a Laravel for Rust or Go application before anything is asked, with the command that does work', function (string $framework, string $name): void {
+    (new Project('acme', 'shop', $framework))->write((string) getcwd());
     Http::fake();
 
     $this->artisan('tinker', ['environment' => 'staging', 'code' => 'App\Models\User::count()'])
-        ->expectsOutputToContain('has no tinker')
+        ->expectsOutputToContain('A '.$name.' application has no tinker')
         ->expectsOutputToContain('brewless command staging')
         ->assertFailed();
 
     Http::assertNothingSent();
-});
+})->with([
+    ['laravel-rust', 'Laravel for Rust'],
+    ['laravel-go', 'Laravel for Go'],
+]);
 
 test('the quoted tinker line reads back as the code that was typed', function (string $code): void {
     $input = new StringInput(TinkerCommand::consoleLine($code));

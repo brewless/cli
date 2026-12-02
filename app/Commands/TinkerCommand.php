@@ -23,9 +23,10 @@ final class TinkerCommand extends Command
         return $this->attempt(function (): int {
             $project = $this->project();
 
-            // Tinker is PHP. A Laravel for Rust application is one binary with no PHP in it, so nothing is asked of it.
+            // Tinker is PHP. A Laravel for Rust or Go application is one binary with no PHP in it, so nothing is asked of it.
             if (! Framework::hasPhp($project->framework)) {
-                $this->components->error('A Laravel for Rust application has no tinker: it is one binary, with no PHP to run a line of.');
+                $name = $project->framework === Framework::LARAVEL_GO ? 'Laravel for Go' : 'Laravel for Rust';
+                $this->components->error('A '.$name.' application has no tinker: it is one binary, with no PHP to run a line of.');
                 $this->line('  Run one of its own console commands instead: brewless command '.$this->argument('environment').' "<command>"');
 
                 return self::FAILURE;
