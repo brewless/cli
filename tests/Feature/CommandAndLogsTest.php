@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Commands\TinkerCommand;
+use App\Support\Project;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\Console\Input\InputArgument;
@@ -146,6 +147,18 @@ test('tinker runs a line of PHP in an environment, quoted so it arrives as typed
 
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/environments/env2/commands')
         && $request['command'] === 'tinker --execute="App\\\\Models\\\\User::where(\"name\", \'Ada\')->count()"');
+});
+
+test('tinker is refused for a Laravel for Rust application before anything is asked, with the command that does work', function (): void {
+    (new Project('acme', 'shop', 'laravel-rust'))->write((string) getcwd());
+    Http::fake();
+
+    $this->artisan('tinker', ['environment' => 'staging', 'code' => 'App\Models\User::count()'])
+        ->expectsOutputToContain('has no tinker')
+        ->expectsOutputToContain('brewless command staging')
+        ->assertFailed();
+
+    Http::assertNothingSent();
 });
 
 test('the quoted tinker line reads back as the code that was typed', function (string $code): void {

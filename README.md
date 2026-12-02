@@ -83,7 +83,8 @@ brewless tinker production "config('queue.default')"
 It has the same 50 seconds as `command`; longer work belongs in a queued job.
 Brewless passes the code on and keeps neither it nor the output: the audit
 trail says that tinker ran, not what. It needs `brewless/laravel` 1.11 or
-later in the application, and `laravel/tinker` in its `require`.
+later in the application, and `laravel/tinker` in its `require`. A Laravel for Rust
+application has no tinker: `brewless command` runs its own console commands.
 
 ### The edge secret
 

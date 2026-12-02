@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## 1.8.1 (2026-12-02)
+
+- `tinker` says plainly that a Laravel for Rust application has none, before anything is asked of it, and names `brewless command <environment> "<command>"` for its own console commands. For an application in PHP nothing changes.
+
 ## 1.8.0 (2026-12-01)
 
 - `init` knows Laravel for Rust: a project whose `Cargo.toml` depends on `laravel-rust` gets `framework: laravel-rust` in its `brewless.yml` (`--framework=laravel-rust` says it by hand; a project that also has a `composer.json` with `laravel/framework` stays `laravel`). Such an application has no PHP version, so `init` chooses and writes none and refuses `--php`, and `deploy` sends none. It is asked about the edge cache as a Laravel application in PHP is, and told how to add the crate `brewless-laravel` (`cargo add brewless-laravel`, the provider in `src/app.rs` and `brewless_laravel::run` in `src/main.rs`) when `src/app.rs` does not register it yet. `--from-vapor` is refused for it: Vapor runs PHP only. Needs Brewless that knows `laravel-rust`.

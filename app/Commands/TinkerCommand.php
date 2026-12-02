@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Commands;
 
 use App\Commands\Concerns\TalksToBrewless;
+use App\Support\Framework;
 use LaravelZero\Framework\Commands\Command;
 
 final class TinkerCommand extends Command
@@ -21,6 +22,15 @@ final class TinkerCommand extends Command
     {
         return $this->attempt(function (): int {
             $project = $this->project();
+
+            // Tinker is PHP. A Laravel for Rust application is one binary with no PHP in it, so nothing is asked of it.
+            if (! Framework::hasPhp($project->framework)) {
+                $this->components->error('A Laravel for Rust application has no tinker: it is one binary, with no PHP to run a line of.');
+                $this->line('  Run one of its own console commands instead: brewless command '.$this->argument('environment').' "<command>"');
+
+                return self::FAILURE;
+            }
+
             $api = $this->api($project->organisation);
             $slug = (string) $this->argument('environment');
             ['environment' => $environment] = $this->environment($api, $project, $slug);
