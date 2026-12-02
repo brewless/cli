@@ -204,6 +204,47 @@ brewless mail:records production            # every record, in full
 brewless mail:records production --check    # have the mailer look now
 ```
 
+### Backups
+
+Backups by Brewless run in your own cloud account: a runner in your Scaleway
+project copies your databases, buckets and configuration with restic into a
+bucket in another region, and to any second place you add. Brewless sees
+names, sizes and times; the data, the credentials of a destination and the
+recovery key never pass through it.
+
+```bash
+brewless backup:status production              # last run, next run, protection, warnings
+brewless backup:list production                # recovery points per destination
+brewless backup:run production --wait          # back up now and follow it
+brewless backup:verify production --full       # restic check, reading every byte
+brewless backup:restore production --database=shop-production --point=59ee   # into a new database
+brewless backup:restore production --bucket=shop-files --path=invoices/       # some files, into a new bucket
+brewless backup:download production --database=shop-production               # a .sql.zst from your own bucket
+brewless backup:kit production                 # the Recovery Kit: restore without Brewless
+brewless backup:recovery-key production        # a new recovery key, shown once, here
+```
+
+A restore goes into a new resource unless `--to` names the database or
+bucket itself. Then it asks you to type that name, or takes it from
+`--force=<name>`, and a snapshot of what is there is taken first.
+
+The recovery key is made by the runner and encrypted with a key pair this
+machine makes for the occasion; Brewless only passes the ciphertext on. You
+are asked a few of its characters back before it counts as stored.
+
+A second destination (bunny.net, Hetzner, Backblaze B2 or any S3 service) is
+added from here. Its access key and secret key are asked without echo, or
+read from `BREWLESS_BACKUP_ACCESS_KEY` and `BREWLESS_BACKUP_SECRET_KEY`, and
+written straight into your Secret Manager with your own Scaleway key, like
+`env:push --direct`. Brewless keeps only where they are.
+
+```bash
+brewless backup:destination:add "Bunny DE" --kind=bunny --bucket=acme-backups
+brewless backup:destination:add Hetzner --endpoint=https://fsn1.your-objectstorage.com --region=fsn1 --bucket=acme --object-lock
+brewless backup:destination:test "Bunny DE"    # write, read, list, delete, versioning, Object Lock
+brewless backup:destination:list
+```
+
 ## What init asks
 
 `brewless init` writes `brewless.yml` (no secrets) and then asks what the

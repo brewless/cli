@@ -33,6 +33,13 @@ final class ExportCommand extends Command
             $this->components->info('Exported to '.$folder.': '.($summary['resources'] ?? 0).' resources, '.($summary['releases'] ?? 0).' releases, '.($summary['variables'] ?? 0).' variable names. No secret values.');
             $this->line('  Start with '.$folder.'/README.md. `terraform plan` in that folder takes the resources over as they are.');
 
+            // The places its backups go, by name: their credentials stay in your Secret Manager and are not in the export.
+            $destinations = array_values(array_filter(is_array($summary['backup_destinations'] ?? null) ? $summary['backup_destinations'] : [], is_string(...)));
+
+            if ($destinations !== []) {
+                $this->line('  Backups go to: '.implode(', ', $destinations).'. Their credentials stay in your Secret Manager.');
+            }
+
             return self::SUCCESS;
         });
     }

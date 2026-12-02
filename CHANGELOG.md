@@ -4,6 +4,11 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- Backups by Brewless (BL-396): `backup:status`, `backup:list`, `backup:run [--wait]`, `backup:verify [--full]`, `backup:restore`, `backup:download`, `backup:kit` and `backup:recovery-key` for an environment, and `backup:destination:add`, `backup:destination:test` and `backup:destination:list` for the organisation. A restore goes into a new resource unless `--to` names the one it overwrites, which takes that name typed back or `--force=<name>`. The recovery key is decrypted on this machine with a key pair made for it (RSA-OAEP, SHA-256) and never known to Brewless. The credentials of a destination go straight into your Secret Manager with your own Scaleway key. Needs Brewless with backups.
+- `export` names the places the environment's backups go, without their credentials.
+
 ## 1.8.2 (2026-12-02)
 
 - `plan`, `deploy` and `service:push` send `brewless.yml` as base64 JSON. The firewall in front of Brewless took the paths of `edge.refuse` (`/wp-config.php.bak`, `/env`) for the scan they are there to refuse, and refused the request (BL-422).
