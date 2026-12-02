@@ -80,3 +80,27 @@ test('without a Cargo.toml the composer.json decides as before, and neither is g
 
     expect(Framework::detect($this->project))->toBe('laravel');
 });
+
+test('a go.mod that requires go.laravel.com is Laravel for Go, without a PHP version', function (string $goMod): void {
+    file_put_contents($this->project.'/go.mod', $goMod);
+
+    expect(Framework::detect($this->project))->toBe('laravel-go')
+        ->and(Framework::source('laravel-go'))->toBe('go.mod')
+        ->and(Framework::hasPhp('laravel-go'))->toBeFalse();
+})->with([
+    'in a require block, as laravel new leaves it' => ["module app\n\ngo 1.27\n\nrequire (\n\tgithub.com/brewless/laravel-go v0.1.0\n\tgo.laravel.com v0.1.0\n)\n"],
+    'on a require line of its own' => ["module app\n\nrequire go.laravel.com v0.1.0 // the framework\n"],
+    'quoted' => ["module app\n\nrequire (\n\t\"go.laravel.com\" v0.1.0\n)\n"],
+    'windows line ends' => ["module app\r\nrequire go.laravel.com v0.1.0\r\n"],
+]);
+
+test('a go.mod that does not require go.laravel.com is not', function (string $goMod): void {
+    file_put_contents($this->project.'/go.mod', $goMod);
+
+    expect(Framework::detect($this->project))->toBe('generic');
+})->with([
+    'commented out' => ["module app\n\n// require go.laravel.com v0.1.0\nrequire github.com/x/y v1.0.0\n"],
+    'a module whose path only starts with it' => ["module app\n\nrequire (\n\tgo.laravel.com/extra v0.1.0\n\tgo.laravel.community v1.0.0\n)\n"],
+    'replaced, not required' => ["module app\n\nreplace go.laravel.com => ../framework\n"],
+    'the module itself' => ["module go.laravel.com\n\ngo 1.27\n"],
+]);

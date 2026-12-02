@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * Tells which framework a project uses from its Composer metadata, or from
- * its Cargo.toml for Laravel for Rust. A guess a person can overrule:
+ * Tells which framework a project uses from its Composer metadata, from
+ * its Cargo.toml for Laravel for Rust, or from its go.mod for Laravel for Go. A guess a person can overrule:
  * `brewless init --framework=`.
  */
 final class Framework
@@ -14,7 +14,10 @@ final class Framework
     /** Laravel for Rust: a Cargo project built to one binary, with no PHP version. */
     public const string LARAVEL_RUST = 'laravel-rust';
 
-    public const array KNOWN = ['laravel', self::LARAVEL_RUST, 'symfony', 'generic'];
+    /** Laravel for Go: a Go module built to one binary, with no PHP version. A trial (BL-E22). */
+    public const string LARAVEL_GO = 'laravel-go';
+
+    public const array KNOWN = ['laravel', self::LARAVEL_RUST, self::LARAVEL_GO, 'symfony', 'generic'];
 
     public static function detect(string $directory): string
     {
@@ -24,6 +27,7 @@ final class Framework
         return match (true) {
             isset($require['laravel/framework']) => 'laravel',
             self::cargoNamesLaravelRust($directory) => self::LARAVEL_RUST,
+            self::goModRequiresLaravel($directory) => self::LARAVEL_GO,
             isset($require['symfony/framework-bundle']) => 'symfony',
             default => 'generic',
         };
@@ -34,16 +38,66 @@ final class Framework
      */
     public static function source(string $framework): string
     {
-        return $framework === self::LARAVEL_RUST ? 'Cargo.toml' : 'composer.json';
+        return match ($framework) {
+            self::LARAVEL_RUST => 'Cargo.toml',
+            self::LARAVEL_GO => 'go.mod',
+            default => 'composer.json',
+        };
     }
 
     /**
-     * Whether a framework is built with PHP. Laravel for Rust is not: its
-     * brewless.yml names no PHP version and a deploy asks for none.
+     * Whether a framework is built with PHP. Laravel for Rust and Laravel
+     * for Go are not: their brewless.yml names no PHP version and a deploy
+     * asks for none.
      */
     public static function hasPhp(string $framework): bool
     {
-        return $framework !== self::LARAVEL_RUST;
+        return $framework !== self::LARAVEL_RUST && $framework !== self::LARAVEL_GO;
+    }
+
+    /**
+     * Whether the go.mod of the project requires `go.laravel.com`: on a
+     * `require` line of its own, or as a line of a `require ( … )` block.
+     * Read line by line: a comment is left out, and a module whose path
+     * only starts with it (`go.laravel.com/x`) is not it.
+     */
+    private static function goModRequiresLaravel(string $directory): bool
+    {
+        $goMod = @file_get_contents($directory.'/go.mod');
+
+        if (! is_string($goMod)) {
+            return false;
+        }
+
+        $inBlock = false;
+
+        foreach (preg_split('/\R/', $goMod) ?: [] as $line) {
+            $comment = strpos($line, '//');
+            $words = preg_split('/\s+/', trim($comment === false ? $line : substr($line, 0, $comment))) ?: [];
+            $first = trim($words[0] ?? '', '"`');
+
+            if ($inBlock) {
+                if ($first === ')') {
+                    $inBlock = false;
+                } elseif ($first === 'go.laravel.com') {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if ($first !== 'require') {
+                continue;
+            }
+
+            if (($words[1] ?? '') === '(') {
+                $inBlock = true;
+            } elseif (trim($words[1] ?? '', '"`') === 'go.laravel.com') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
