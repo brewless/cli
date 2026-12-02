@@ -39,8 +39,8 @@ final class InitCommand extends Command
         {--project= : For a new application, with several Scaleway projects connected: the name or ID of the one it runs in}
         {--share-project= : For a new application, when the key may make projects: the slug of an application whose Scaleway project it shares, to share a database, cache or mail domain}
         {--project-name= : For a new application, when the key may make projects: the name of its Scaleway project of its own, such as websites}
-        {--framework= : laravel, laravel-rust, symfony or generic; detected from composer.json or Cargo.toml when left out}
-        {--php= : The PHP version to build for, such as 8.6; left out, a new application gets the newest one the project takes and an existing one keeps its own. Not for laravel-rust, which has none}
+        {--framework= : laravel, laravel-rust, laravel-go, symfony or generic; detected from composer.json, Cargo.toml or go.mod when left out}
+        {--php= : The PHP version to build for, such as 8.6; left out, a new application gets the newest one the project takes and an existing one keeps its own. Not for laravel-rust or laravel-go, which have none}
         {--environments= : The environments to add, such as production,staging; "none" adds none}
         {--region= : Where new environments stand: fr-par, nl-ams, pl-waw or it-mil}
         {--database= : For every new environment: new, existing or none}
@@ -318,7 +318,7 @@ final class InitCommand extends Command
         $environments = array_values(array_filter(array_column($added, 'slug'), is_string(...)));
         $given = $this->option('edge-cache');
 
-        if ($environments === [] || (! is_string($given) && ! in_array($framework, ['laravel', Framework::LARAVEL_RUST], true))) {
+        if ($environments === [] || (! is_string($given) && ! in_array($framework, ['laravel', Framework::LARAVEL_RUST, Framework::LARAVEL_GO], true))) {
             return [];
         }
 
