@@ -64,7 +64,8 @@ trait AppliesManifest
                 'queue' => ($settings['queue'] ?? null) !== 'sqs',
                 // A name, or a map with name, keep_versions_days and cdn.
                 'bucket' => ! isset($settings['storage']) || $settings['storage'] === false,
-                'backup_bucket' => ! is_array($settings['backup'] ?? null),
+                // The application's own bucket for backups is `backup.bucket`; the rest of `backup` is backups by Brewless.
+                'backup_bucket' => ! is_array($settings['backup'] ?? null) || ! is_array($settings['backup']['bucket'] ?? null),
                 'runtime_databases' => ! is_array($settings['databases'] ?? null),
                 // A cache is reached over the network only, so it brings the network along.
                 'network' => ($settings['network'] ?? null) !== 'private' && ! isset($settings['cache']),
