@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- `dr:plan <environment> --region=<region>` shows what rebuilding an environment in another region from its backups would take: the recovery point, where each resource lands and what replaces what the region lacks, an estimate at list prices, the steps and what cannot be done (BL-401). It changes nothing. Needs Brewless with disaster recovery switched on; until then it says so.
+
 ## 1.9.1 (2026-12-02)
 
 - `backup:recovery-key`, and the overwrite in `backup:restore`, ask for the code Brewless mails you when it first wants you to confirm it is you, and then carry on (BL-398). A wrong code may be typed again twice. Without interaction the command says to run it again interactively.

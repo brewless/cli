@@ -294,6 +294,22 @@ the project has an older one. A Laravel for Rust application is asked the same;
 its crate `brewless-laravel` reads the same setting, and `init` says how to
 register it when `src/app.rs` does not yet.
 
+### Disaster recovery
+
+Not switched on in Brewless yet. `dr:plan` shows what rebuilding an
+environment in another region from its backups would take, and changes
+nothing: the recovery point it starts from (the newest outside the region
+you leave), where each resource lands (outside Paris a Serverless SQL
+Database becomes Managed PostgreSQL DB-DEV-S; in Milan the crons run on an
+Instance), whether the point holds the source of the release so the rebuild
+does not need your Git provider, an estimate at list prices, the steps, and
+what cannot be done.
+
+```bash
+brewless dr:plan production --region=nl-ams
+brewless dr:plan production --region=pl-waw --json
+```
+
 ### Coming from Laravel Vapor
 
 With a `vapor.yml` in the project, `init` offers to start from it
