@@ -482,3 +482,74 @@ test('backup:recovery-key without interaction says how to confirm it is you, and
 
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/reauthentication'));
 });
+
+const APPLICATION_BACKUPS = 'https://acme.brewless.eu/cli/api/applications/app1/backups';
+
+/**
+ * @return array<string, mixed>
+ */
+function applicationBackups(?bool $enabled): array
+{
+    return ['data' => [
+        'enabled' => $enabled,
+        'can_manage' => true,
+        'environments' => [
+            ['id' => 'env1', 'name' => 'Production', 'kind' => 'production', 'enabled' => $enabled === true, 'source' => $enabled === null ? 'default' : 'application'],
+            ['id' => 'env2', 'name' => 'Staging', 'kind' => 'staging', 'enabled' => false, 'source' => $enabled === null ? 'default' : 'application'],
+        ],
+    ]];
+}
+
+test('backup:switch on switches on the production of the application, and says a test environment stays off', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        APPLICATION_BACKUPS => Http::response(applicationBackups(true)),
+    ]);
+
+    $this->artisan('backup:switch', ['state' => 'on'])
+        ->expectsOutputToContain('Backups are on for the production environments of shop')
+        ->expectsOutputToContain('Production')
+        ->assertSuccessful();
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PATCH' && $request->url() === APPLICATION_BACKUPS && $request['enabled'] === true);
+});
+
+test('backup:switch without a state only shows the switch', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        APPLICATION_BACKUPS => Http::response(applicationBackups(null)),
+    ]);
+
+    $this->artisan('backup:switch')
+        ->expectsOutputToContain('no choice (backups are off by default)')
+        ->expectsOutputToContain('off by default')
+        ->assertSuccessful();
+
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PATCH');
+});
+
+test('backup:switch off asks for the mailed code when Brewless wants it, then switches off', function (): void {
+    $patches = 0;
+    Http::fake(function (Request $request) use (&$patches) {
+        return match (true) {
+            str_ends_with($request->url(), '/cli/api/applications') => Http::response(applications()),
+            $request->url() === APPLICATION_BACKUPS && $request->method() === 'PATCH' => ++$patches === 1
+                ? Http::response(['message' => 'Confirm that it is you first.', 'code' => 'reauthentication_required'], 403)
+                : Http::response(applicationBackups(false)),
+            $request->url() === 'https://acme.brewless.eu/cli/api/reauthentication' => Http::response(['data' => ['message' => 'Sent.', 'expires_at' => '2026-12-02T10:10:00Z']], 202),
+            $request->url() === 'https://acme.brewless.eu/cli/api/reauthentication/confirm' => Http::response(['data' => ['confirmed_until' => '2026-12-02T10:10:00Z']]),
+            default => Http::response([], 404),
+        };
+    });
+
+    $this->artisan('backup:switch', ['state' => 'off'])
+        ->expectsQuestion('Code from the mail', '123456')
+        ->expectsOutputToContain('Backups are off for shop')
+        ->assertSuccessful();
+
+    expect($patches)->toBe(2);
+});
+
+test('backup:switch refuses anything but on or off', function (): void {
+    $this->artisan('backup:switch', ['state' => 'maybe'])->assertFailed();
+});
