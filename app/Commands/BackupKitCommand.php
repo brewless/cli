@@ -40,7 +40,10 @@ final class BackupKitCommand extends Command
             // A name comes from the server, so it is kept to a plain name: nothing is written outside the folder.
             foreach ($files as $name => $content) {
                 if (is_string($name) && is_string($content) && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $name) === 1) {
-                    file_put_contents($folder.'/'.$name, $content);
+                    if (@file_put_contents($folder.'/'.$name, $content) === false) {
+                        throw new RuntimeException('Could not write '.$folder.'/'.$name.'. The Recovery Kit in '.$folder.' is incomplete.');
+                    }
+
                     $written++;
                 }
             }

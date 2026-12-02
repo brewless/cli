@@ -89,18 +89,29 @@ final class BackupDownloadCommand extends Command
 
     private function save(string $url, string $file): void
     {
+        // Downloaded next to the target first, so a failed download never touches a file that is there already.
+        $part = $file.'.part';
+
         try {
-            $response = Http::connectTimeout(10)->timeout(3600)->sink($file)->get($url);
+            $response = Http::connectTimeout(10)->timeout(3600)->sink($part)->get($url);
         } catch (ConnectionException) {
+            @unlink($part);
+
             throw new RuntimeException('Could not reach your bucket to download it. Try again, or print the link with --link.');
         }
 
         if (! $response->successful()) {
-            @unlink($file);
+            @unlink($part);
 
             throw new RuntimeException('Your bucket answered with an error ('.$response->status().'). The link may have expired; run the command again.');
         }
 
-        chmod($file, 0600);
+        chmod($part, 0600);
+
+        if (! rename($part, $file)) {
+            @unlink($part);
+
+            throw new RuntimeException('Could not write '.$file.'.');
+        }
     }
 }

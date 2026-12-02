@@ -356,3 +356,34 @@ test('backup:recovery-key does not confirm a key that was typed back wrong', fun
 
     Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/confirm'));
 });
+
+test('backup:download leaves a file that is there alone when the download fails', function (): void {
+    file_put_contents($this->project.'/keep.sql.zst', 'my own file');
+
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        BACKUPS.'/downloads' => Http::response(['data' => backupOperation('succeeded', ['download' => ['url' => 'https://bucket.s3.fr-par.scw.cloud/dump?X-Amz-Signature=abc', 'expires_at' => '2026-12-02T12:00:00Z']])], 201),
+        'https://bucket.s3.fr-par.scw.cloud/*' => Http::response('<Error>Request has expired</Error>', 403),
+    ]);
+
+    $this->artisan('backup:download', ['environment' => 'production', '--database' => 'shop-production', '--output' => 'keep.sql.zst'])
+        ->expectsOutputToContain('The link may have expired')
+        ->assertFailed();
+
+    expect(file_get_contents($this->project.'/keep.sql.zst'))->toBe('my own file')
+        ->and(file_exists($this->project.'/keep.sql.zst.part'))->toBeFalse();
+});
+
+test('backup:kit fails when a file of the kit cannot be written', function (): void {
+    $folder = $this->home.'/kit';
+    mkdir($folder.'/RECOVERY.md', 0700, true);
+
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        BACKUPS.'/kit' => Http::response(['data' => ['files' => ['RECOVERY.md' => '# Recovery']]]),
+    ]);
+
+    $this->artisan('backup:kit', ['environment' => 'production', '--output' => $folder])
+        ->expectsOutputToContain('The Recovery Kit in '.$folder.' is incomplete.')
+        ->assertFailed();
+});
