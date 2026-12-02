@@ -6,6 +6,7 @@ behaves only changes in a major version.
 
 ## Unreleased
 
+- `backup:switch on|off` switches backups on or off for the application of `brewless.yml` (BL-396). Backups are opt-in: on backs up its production environments only, a test environment stays off until it is switched on on its own Backups tab, and an environment's own choice wins. Without a state it shows the switch and, per environment, whether backups are on and why. Switching off asks for the code Brewless mails you when it would stop backups that run. Needs Brewless with the application switch.
 - `dr:plan <environment> --region=<region>` shows what rebuilding an environment in another region from its backups would take: the recovery point, where each resource lands and what replaces what the region lacks, an estimate at list prices, the steps and what cannot be done (BL-401). It changes nothing. Needs Brewless with disaster recovery switched on; until then it says so.
 
 ## 1.9.1 (2026-12-02)

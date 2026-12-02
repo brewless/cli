@@ -212,6 +212,7 @@ bucket in another region, and to any second place you add. Brewless sees
 names, sizes and times; the data and the recovery key never pass through it.
 
 ```bash
+brewless backup:switch on                       # backups on for the application's production environments (off: switch off)
 brewless backup:status production              # last run, protection, schedule, items, destinations
 brewless backup:list production                # recovery points, newest first
 brewless backup:run production --wait          # back up now and follow it
