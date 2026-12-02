@@ -213,6 +213,7 @@ names, sizes and times; the data and the recovery key never pass through it.
 
 ```bash
 brewless backup:status production              # last run, protection, schedule, items, destinations
+brewless db:adopt production <instance id> --database=shop --all-databases   # a Managed Database you made yourself
 brewless backup:list production                # recovery points, newest first
 brewless backup:run production --wait          # back up now and follow it
 brewless backup:restore production --database=shop-production --point=59ee   # into a new database

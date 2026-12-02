@@ -6,6 +6,7 @@ behaves only changes in a major version.
 
 ## Unreleased
 
+- `db:adopt <environment> <instance> --database=<name> [--all-databases] [--exclude=<name>]` takes a Managed Database instance you made yourself into an environment, so its backups reach it (BL-398). Nothing is made in the instance. With `--all-databases` the backups take every database on it, each on its own, such as one per organisation. Needs Brewless with database adoption.
 - `dr:plan <environment> --region=<region>` shows what rebuilding an environment in another region from its backups would take: the recovery point, where each resource lands and what replaces what the region lacks, an estimate at list prices, the steps and what cannot be done (BL-401). It changes nothing. Needs Brewless with disaster recovery switched on; until then it says so.
 
 ## 1.9.1 (2026-12-02)
