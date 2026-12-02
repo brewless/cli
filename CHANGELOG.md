@@ -4,10 +4,12 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
-## Unreleased
+## 1.10.0 (2026-12-02)
 
+- `backup:switch on|off` switches backups on or off for the application of `brewless.yml` (BL-396). Backups are opt-in: on backs up its production environments only, a test environment stays off until it is switched on on its own Backups tab, and an environment's own choice wins. Without a state it shows the switch and, per environment, whether backups are on and why. Switching off asks for the code Brewless mails you when it would stop backups that run. Needs Brewless with the application switch.
 - `db:adopt <environment> <instance> --database=<name> [--all-databases] [--exclude=<name>]` takes a Managed Database instance you made yourself into an environment, so its backups reach it (BL-398). Nothing is made in the instance. With `--all-databases` the backups take every database on it, each on its own, such as one per organisation. Needs Brewless with database adoption.
 - `dr:plan <environment> --region=<region>` shows what rebuilding an environment in another region from its backups would take: the recovery point, where each resource lands and what replaces what the region lacks, an estimate at list prices, the steps and what cannot be done (BL-401). It changes nothing. Needs Brewless with disaster recovery switched on; until then it says so.
+- Setting an environment up shows the line for the bucket for backups only when `brewless.yml` asks for `backup.bucket`, not when `backup` only holds the settings of backups by Brewless (BL-404). The settings of that bucket directly under `backup` (`backup.region`, `backup.expire_days`, …) and `backup: false` are deprecated: Brewless still reads them, `plan` and `deploy` show a deprecation line, and a later release refuses them. Write them under `backup.bucket`, and `backup.bucket: false` for no bucket.
 
 ## 1.9.1 (2026-12-02)
 

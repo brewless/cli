@@ -23,6 +23,27 @@ final class Backups
     public function __construct(private readonly Api $api) {}
 
     /**
+     * An application's backup switch (BL-396): its own value, and per
+     * environment whether backups are on and which layer said so.
+     *
+     * @return array<string, mixed>
+     */
+    public function application(string $application): array
+    {
+        return $this->data($this->api->get('/api/applications/'.$application.'/backups'));
+    }
+
+    /**
+     * Switch an application's backups: on switches on its production environments only.
+     *
+     * @return array<string, mixed>
+     */
+    public function switchApplication(string $application, bool $on): array
+    {
+        return $this->data($this->api->patch('/api/applications/'.$application.'/backups', ['enabled' => $on]));
+    }
+
+    /**
      * GET /api/environments/{environment}/backups: the Backups tab of the console.
      *
      * @return array<string, mixed> {policy{enabled, schedule{kind, at, minute}, timezone, retention{last, hourly, daily, ...}, include_secrets, lock_mode, ...},

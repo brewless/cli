@@ -63,6 +63,15 @@ final class Api
     }
 
     /**
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    public function patch(string $path, array $body = []): array
+    {
+        return $this->answer(fn (PendingRequest $request): Response => $request->patch($this->baseUrl().$path, $body));
+    }
+
+    /**
      * A file rather than JSON, such as the Recovery Kit's zip: saved next to
      * the target first, so a failed download leaves what is there alone.
      *

@@ -491,6 +491,48 @@ test('a bucket for files named as a map has its line while the environment is se
     'as a map' => ["storage:\n      name: shop-files\n      cdn: files.example.eu"],
 ]);
 
+test('the bucket for backups has its line only when the file asks for backup.bucket, not for backups by Brewless alone', function (string $backup, bool $line): void {
+    signedIn();
+    repository();
+    file_put_contents(getcwd().'/brewless.yml', <<<YAML
+        organisation: acme
+        application: shop
+        environments:
+          preview:
+            kind: development
+            {$backup}
+        YAML);
+
+    $withPreview = applications();
+    $withPreview['data'][0]['environments'][] = ['id' => 'env3', 'slug' => 'preview', 'name' => 'Preview'];
+    $steps = ['registry', 'namespace', 'backup_bucket', 'containers', 'edge', 'variables', 'record'];
+    $setup = static fn (bool $done): array => ['id' => 'op1', 'status' => $done ? 'succeeded' : 'running', 'steps' => array_map(
+        static fn (string $name): array => ['name' => $name, 'status' => $done ? 'succeeded' : 'pending'],
+        $steps,
+    )];
+
+    Http::fake([
+        'https://acme.brewless.eu/cli/api/applications' => Http::sequence()->push(applications())->push($withPreview),
+        'https://acme.brewless.eu/cli/api/applications/app1/manifest/apply' => Http::sequence()
+            ->push(['data' => applied(['created' => true, 'running' => false, 'environment' => ['slug' => 'preview', 'kind' => 'development', 'region' => 'fr-par'], 'operation' => $setup(false)])])
+            ->push(['data' => applied(['environment' => ['slug' => 'preview', 'kind' => 'development', 'region' => 'fr-par']])]),
+        'https://acme.brewless.eu/cli/api/operations/op1' => Http::response(['data' => $setup(true)]),
+        'https://acme.brewless.eu/cli/api/environments/env3/releases/source' => Http::response(['data' => ['url' => 'https://bucket.s3.fr-par.scw.cloud/source/shop/'.COMMIT.'.tar.gz?X-Amz-Signature=abc', 'method' => 'PUT', 'expires_in' => 900]]),
+        'https://bucket.s3.fr-par.scw.cloud/*' => Http::response('', 200),
+        'https://acme.brewless.eu/cli/api/environments/env3/releases' => Http::response(['data' => release(['operation' => ['steps' => steps()]])], 201),
+        'https://acme.brewless.eu/cli/api/releases/r2' => Http::response(['data' => release(['status' => 'active', 'operation' => ['steps' => steps('source', 'build', 'image', 'migrate', 'activate', 'workers')]])]),
+        'https://acme.brewless.eu/cli/api/environments/env3/addresses' => Http::response(['data' => []]),
+    ]);
+
+    $deploy = $this->artisan('deploy', ['environment' => 'preview'])->expectsOutputToContain('Setting preview up from brewless.yml');
+    $line ? $deploy->expectsOutputToContain('Bucket for backups') : $deploy->doesntExpectOutputToContain('Bucket for backups');
+    $deploy->expectsOutputToContain('Release 2 is live.')->assertSuccessful();
+})->with([
+    'backup.bucket' => ["backup:\n      bucket:\n        region: nl-ams\n        expire_days: 35", true],
+    'backups by Brewless only' => ["backup:\n      schedule: daily", false],
+    'backup.bucket: false' => ["backup:\n      bucket: false\n      schedule: daily", false],
+]);
+
 test('a set-up that fails deploys nothing', function (): void {
     signedIn();
     repository();
