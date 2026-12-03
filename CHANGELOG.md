@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- The client needs PHP 8.4 or newer. The built file `brewless` already did: it would not start on PHP 8.3, so `composer.json` and the README now say so.
+
 ## 1.11.0 (2026-12-02)
 
 - `init` recognises a Laravel for Go application by `go.mod` requiring `go.laravel.com`, writes `framework: laravel-go` and asks no PHP version (BL-452). `tinker` names Laravel for Go when it refuses: a Go application has no tinker (BL-456).

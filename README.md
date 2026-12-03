@@ -6,7 +6,7 @@ deploys it to your own cloud account.
 
 ## Installation
 
-The client needs PHP 8.3 or newer and `git`. Install it with Composer, for
+The client needs PHP 8.4 or newer and `git`. Install it with Composer, for
 every project on this machine or in one project:
 
 ```bash
