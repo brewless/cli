@@ -4,7 +4,7 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
-## Unreleased
+## 1.12.1 (2026-12-03)
 
 - `env:push` sends the file to Brewless as base64. The firewall in front of Brewless reads a request body, and a value such as a key made with `openssl rand -base64 32` made it refuse every push of that file. Needs Brewless that reads an encoded file.
 
