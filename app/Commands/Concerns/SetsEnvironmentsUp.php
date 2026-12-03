@@ -56,6 +56,7 @@ trait SetsEnvironmentsUp
         'queue' => 'Queue',
         'bucket' => 'Bucket for files',
         'backup_bucket' => 'Bucket for backups',
+        'mail' => 'Mail domain',
         'runtime_databases' => 'Key to ask for databases per tenant',
         'containers' => 'Web, release and worker container',
         'edge' => 'Edge in front, when bunny.net is connected',
@@ -276,7 +277,8 @@ trait SetsEnvironmentsUp
 
     /**
      * Follow an operation that sets an environment up until it is over, and
-     * print each step as it finishes, but those named silent.
+     * print each step as it finishes, but those named silent and those that
+     * had nothing to do.
      *
      * @param  array<string, mixed>  $operation
      * @param  list<string>  $silent
@@ -294,7 +296,8 @@ trait SetsEnvironmentsUp
                 if (($step['status'] ?? '') === 'succeeded' && ! in_array($stepName, $shown, true)) {
                     $shown[] = $stepName;
 
-                    if (! in_array($stepName, $silent, true)) {
+                    // A step the plan did not ask for, such as a cache, made nothing: no line, or it reads as made.
+                    if (! in_array($stepName, $silent, true) && ($step['skipped'] ?? false) !== true) {
                         $this->line('  '.(self::SETUP_STEPS[$stepName] ?? $stepName));
                     }
                 }

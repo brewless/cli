@@ -34,6 +34,31 @@ test('provision sets the environment up, prints each step and says what is left 
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/environments/env1/provision') && $request['database'] === 'new' && $request['queue'] === 'sqs' && $request['bucket'] === false && strlen($request['key']) >= 8);
 });
 
+test('a step that had nothing to do, such as a cache nobody asked for, gets no line', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        '*/environments/env1/provision' => Http::response(['data' => ['id' => 'op1', 'status' => 'queued', 'steps' => [['name' => 'registry', 'status' => 'pending']]]], 201),
+        '*/cli/api/operations/op1' => Http::response(['data' => [
+            'id' => 'op1',
+            'status' => 'succeeded',
+            'steps' => [
+                ['name' => 'registry', 'status' => 'succeeded', 'skipped' => false],
+                ['name' => 'network', 'status' => 'succeeded', 'skipped' => true],
+                ['name' => 'cache', 'status' => 'succeeded', 'skipped' => true],
+                ['name' => 'mail', 'status' => 'succeeded', 'skipped' => true],
+            ],
+            'result' => ['address' => 'https://acme-shop-production.b-cdn.net'],
+        ]]),
+    ]);
+
+    $this->artisan('provision', ['environment' => 'production', '--no-interaction' => true])
+        ->expectsOutputToContain('Registry for your images')
+        ->doesntExpectOutputToContain('Private Network of the project')
+        ->doesntExpectOutputToContain('Managed Database for Redis')
+        ->doesntExpectOutputToContain('Mail domain')
+        ->assertSuccessful();
+});
+
 test('provision can leave the database out, and passes on what stops it', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
