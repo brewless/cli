@@ -553,3 +553,83 @@ test('backup:switch off asks for the mailed code when Brewless wants it, then sw
 test('backup:switch refuses anything but on or off', function (): void {
     $this->artisan('backup:switch', ['state' => 'maybe'])->assertFailed();
 });
+
+/**
+ * A restore test as Brewless answers it (BL-402).
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function restoreTest(string $status, array $overrides = []): array
+{
+    return [
+        'id' => 'rt1', 'point' => '59ee', 'trigger' => 'cli', 'status' => $status, 'status_label' => $status, 'estimate_cents' => 46,
+        'items' => [], 'started_at' => null, 'finished_at' => null, 'error_code' => null, 'error_message' => null,
+        ...$overrides,
+    ];
+}
+
+test('backup:test starts a restore test from the command line and says what it may cost', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        BACKUPS.'/restore-tests' => Http::response(['data' => restoreTest('queued')], 202),
+    ]);
+
+    $this->artisan('backup:test', ['environment' => 'production'])
+        ->expectsOutputToContain('A restore test of production was started')
+        ->expectsOutputToContain('at most € 0.46')
+        ->expectsOutputToContain('Follow it with: brewless backup:status production')
+        ->assertSuccessful();
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === BACKUPS.'/restore-tests' && $request->method() === 'POST' && $request['source'] === 'cli');
+});
+
+test('backup:test --wait follows the test and shows what every check found, failing when a check failed', function (): void {
+    $items = [
+        ['id' => '01dbitem', 'kind' => 'serverless_database', 'name' => 'shop-production', 'status' => 'failed', 'checks' => [
+            ['name' => 'restore', 'status' => 'passed', 'expected' => null, 'actual' => null, 'tables' => [], 'reason' => null],
+            ['name' => 'tables', 'status' => 'failed', 'expected' => 24, 'actual' => 23, 'tables' => ['migrations'], 'reason' => null],
+        ]],
+        ['id' => '01bucket', 'kind' => 'bucket', 'name' => 'shop-files', 'status' => 'passed', 'checks' => [
+            ['name' => 'sample', 'status' => 'passed', 'expected' => 20, 'actual' => 20, 'tables' => [], 'reason' => 'checksum'],
+        ]],
+    ];
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        BACKUPS.'/restore-tests' => Http::response(['data' => restoreTest('queued')], 202),
+        BACKUPS => Http::sequence()
+            ->push(['data' => backupStatus(['restore_tests' => [restoreTest('running')]])])
+            ->push(['data' => backupStatus(['restore_tests' => [restoreTest('partial', ['items' => $items])]])]),
+    ]);
+
+    $this->artisan('backup:test', ['environment' => 'production', '--wait' => true])
+        ->expectsOutputToContain('waiting to start')
+        ->expectsOutputToContain('loading and checking')
+        ->expectsOutputToContain('partial: at least one check failed')
+        ->expectsOutputToContain('tables (23 of 24; not right: migrations)')
+        ->expectsOutputToContain('objects read back (20 of 20; checksum)')
+        ->assertFailed();
+});
+
+test('backup:test --wait succeeds when the restore was checked', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        BACKUPS.'/restore-tests' => Http::response(['data' => restoreTest('queued')], 202),
+        BACKUPS => Http::response(['data' => backupStatus(['restore_tests' => [restoreTest('verified')]])]),
+    ]);
+
+    $this->artisan('backup:test', ['environment' => 'production', '--wait' => true])
+        ->expectsOutputToContain('restore checked')
+        ->assertSuccessful();
+});
+
+test('backup:test passes on why Brewless refused the test', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        BACKUPS.'/restore-tests' => Http::response(['message' => 'A restore or restore test of this environment is still under way. Wait for it to finish first.', 'errors' => ['environment' => ['A restore or restore test of this environment is still under way. Wait for it to finish first.']]], 422),
+    ]);
+
+    $this->artisan('backup:test', ['environment' => 'production'])
+        ->expectsOutputToContain('still under way')
+        ->assertFailed();
+});

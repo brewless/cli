@@ -222,6 +222,7 @@ brewless backup:restore production --bucket=shop-files --path=invoices/       # 
 brewless backup:download production --database=shop-production               # a .sql.zst from your own bucket
 brewless backup:kit production                 # the Recovery Kit as a zip: restore without Brewless
 brewless backup:recovery-key production        # a new recovery key, shown once, here
+brewless backup:test production --wait         # restore the newest backup into temporary databases, check it, remove them
 ```
 
 A restore goes into a new database or bucket, from the newest recovery point
@@ -229,6 +230,14 @@ unless `--point` names one. `--to=<the database itself>` overwrites it: you
 type its name twice (once to ask, once to start), or give it once to
 `--force=<name>`. Files can also go back into their own bucket, under a
 folder of their own: `--to=<the bucket> --path=... --prefix=restored`.
+
+`backup:test` asks Brewless for a restore test now: the newest backup is
+loaded into temporary databases in your own Scaleway account, checked
+(tables, row counts, extensions, a sample of every bucket read back) and
+removed again. Brewless refuses it when it would cost more than your policy
+allows, and while a restore runs. `--wait` follows it and shows every check;
+the command fails unless the restore was checked. Needs Brewless with
+restore tests.
 
 The recovery key is made by the runner and encrypted with a key pair this
 machine makes for the occasion; Brewless only passes the ciphertext on. You

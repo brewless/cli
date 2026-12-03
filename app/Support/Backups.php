@@ -50,7 +50,8 @@ final class Backups
      *                              setup{status, failure, last_success_at, overdue_since, ...}, protection{level: protected|partial|setting_up|off, reasons[]},
      *                              estimate{total (cents a month), ...}, recovery_key{confirmed_at, needed, waiting}, can_back_up,
      *                              items[{id, kind, name, state, reason}], destinations[{id, name, role, kind, region, status, ...}],
-     *                              recovery_points[run], history[run]}; a run is {id, run_id, job_run_id, kind, trigger, status, started_at,
+     *                              recovery_points[run], history[run], restore_test{enabled, day, max_cost_cents, available},
+     *                              restore_tests[test, as test() returns it]}; a run is {id, run_id, job_run_id, kind, trigger, status, started_at,
      *                              finished_at, bytes_read, bytes_added, items (a count), error_code, error_message}
      */
     public function status(string $environment): array
@@ -66,6 +67,19 @@ final class Backups
     public function run(string $environment): array
     {
         return $this->data($this->api->post('/api/environments/'.$environment.'/backups/runs'));
+    }
+
+    /**
+     * POST /api/environments/{environment}/backups/restore-tests {source: cli}: a restore test now (BL-402).
+     * Brewless refuses it (422) while a restore or another test of the environment runs, or when restore tests are off.
+     *
+     * @return array<string, mixed> a test: {id, point, trigger, status: queued|running|verified|partial|failed, status_label, estimate_cents,
+     *                              items[{id, kind, name, status: passed|failed|skipped, checks[{name, status, expected, actual, tables[], reason}]}],
+     *                              started_at, finished_at, error_code, error_message}; status()'s restore_tests lists them, newest first
+     */
+    public function test(string $environment): array
+    {
+        return $this->data($this->api->post('/api/environments/'.$environment.'/backups/restore-tests', ['source' => 'cli']));
     }
 
     /**
