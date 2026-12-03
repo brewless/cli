@@ -291,7 +291,7 @@ test('push sends the file to brewless with the revision it was pulled at', funct
         ->expectsOutputToContain('brewless deploy production')
         ->assertSuccessful();
 
-    expect(pushedFile()?->data())->toBe(['content' => 'API_KEY="'.SECRET."\"\nAPP_NAME=Shop\n", 'base_revision' => 7, 'force' => false, 'via' => 'cli'])
+    expect(pushedFile()?->data())->toBe(['content_encoded' => base64_encode('API_KEY="'.SECRET."\"\nAPP_NAME=Shop\n"), 'base_revision' => 7, 'force' => false, 'via' => 'cli'])
         ->and(file_get_contents($this->project.'/.env.production'))->toStartWith('# brewless: revision 8 of shop-production-env.');
 
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'api.scaleway.com'));

@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- `env:push` sends the file to Brewless as base64. The firewall in front of Brewless reads a request body, and a value such as a key made with `openssl rand -base64 32` made it refuse every push of that file. Needs Brewless that reads an encoded file.
+
 ## 1.12.0 (2026-12-03)
 
 - `backup:test <environment> [--wait]` asks Brewless for a restore test now: the newest backup goes into temporary databases, is checked and removed (BL-402). `--wait` follows it until it is verified, partial or failed, prints each item's checks, and fails unless the restore was checked. Needs Brewless with restore tests.
