@@ -4,8 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
-## Unreleased
+## 1.12.0 (2026-12-03)
 
+- `backup:test <environment> [--wait]` asks Brewless for a restore test now: the newest backup goes into temporary databases, is checked and removed (BL-402). `--wait` follows it until it is verified, partial or failed, prints each item's checks, and fails unless the restore was checked. Needs Brewless with restore tests.
+- Setting an environment up (`provision`, `init`, `deploy` of a new environment) no longer prints steps that had nothing to do. A cache nobody asked for showed as "Cache (Managed Database for Redis)", although none was made: Brewless only makes a cache when `brewless.yml` names one. The mail step has a label of its own.
 - The client needs PHP 8.4 or newer. The built file `brewless` already did: it would not start on PHP 8.3, so `composer.json` and the README now say so.
 
 ## 1.11.0 (2026-12-02)
