@@ -78,8 +78,10 @@ final class EnvPushCommand extends Command
             }
         }
 
+        // As base64: the WAF in front of Brewless reads a request body, and a value such as a
+        // base64 key or a password reads as an attack there (3 December 2026).
         $answer = $api->put('/api/environments/'.$environmentId.'/env-file', [
-            'content' => $content,
+            'content_encoded' => base64_encode($content),
             'base_revision' => EnvFile::revision($local),
             'force' => (bool) $this->option('force'),
             'via' => 'cli',
