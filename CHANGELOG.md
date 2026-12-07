@@ -4,7 +4,7 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
-## Unreleased
+## 1.13.1 (2026-12-07)
 
 - A refusal from Brewless no longer always says "Deploying takes the owner or admin role". The client passes on the reason Brewless gives, says when Brewless wants you to confirm it is you first, and otherwise says that your role or your rights (such as Commands and secret values) do not allow it.
 
