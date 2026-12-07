@@ -4,8 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
-## Unreleased
+## 1.13.0 (2026-12-07)
 
+- `command`, `tinker` and `env:pull` on production ask for the code Brewless mails you when Brewless wants you to confirm it is you first, and then go on (BL-529). So do `db:import` and `storage:import`, which read the values of the variables of the environment they import into. Without a terminal to type the code in, such as a pipeline, they stop and say why. Needs Brewless that asks for the confirmation; an older Brewless never does.
+- A sign-in of the client lasts 30 days now, no longer 90. Brewless decides this; run `brewless login` again when it ends.
 - The organisation in `brewless.yml`, `brewless login` and `init --organisation` must be lowercase letters, digits and dashes, and the client sends a request only to `<organisation>.brewless.eu` itself (BL-531). A name such as `evil.example#` made the host `evil.example`, so a pipeline with `BREWLESS_API_TOKEN` sent its token there: anyone who could change `brewless.yml` in a branch could take the token out of the pipeline.
 
 ## 1.12.1 (2026-12-03)

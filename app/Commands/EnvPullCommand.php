@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
+use App\Commands\Concerns\ConfirmsItIsYou;
 use App\Commands\Concerns\TalksToBrewless;
 use App\Support\EnvFile;
 use App\Support\SecretManager;
@@ -11,6 +12,7 @@ use LaravelZero\Framework\Commands\Command;
 
 final class EnvPullCommand extends Command
 {
+    use ConfirmsItIsYou;
     use TalksToBrewless;
 
     protected $signature = 'env:pull {environment : The environment whose variables to fetch}
@@ -37,7 +39,8 @@ final class EnvPullCommand extends Command
                 $secret = (string) $state['secret']['name'];
             } else {
                 // Brewless reads them from your Secret Manager with the connection it has, and passes them on without keeping them.
-                $file = $api->get('/api/environments/'.$environment['id'].'/env-file', ['via' => 'cli'])['data'] ?? [];
+                // On production Brewless also wants a mailed code first (BL-529).
+                $file = $this->confirmingItIsYouWith($api, fn (): array => $api->get('/api/environments/'.$environment['id'].'/env-file', ['via' => 'cli']))['data'] ?? [];
                 $latest = is_int($file['revision'] ?? null) ? ['revision' => $file['revision'], 'content' => (string) $file['content']] : null;
                 $secret = (string) ($file['secret'] ?? '');
             }

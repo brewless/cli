@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
+use App\Commands\Concerns\ConfirmsItIsYou;
 use App\Commands\Concerns\FollowsImports;
 use App\Commands\Concerns\TalksToBrewless;
 use App\Support\Api;
@@ -21,6 +22,7 @@ use function Laravel\Prompts\text;
 
 final class DbImportCommand extends Command
 {
+    use ConfirmsItIsYou;
     use FollowsImports;
     use TalksToBrewless;
 
@@ -338,7 +340,7 @@ final class DbImportCommand extends Command
      */
     private function destination(Api $api, array $environment, string $slug): array
     {
-        $file = $api->get('/api/environments/'.$environment['id'].'/env-file', ['via' => 'cli'])['data'] ?? [];
+        $file = $this->confirmingItIsYouWith($api, fn (): array => $api->get('/api/environments/'.$environment['id'].'/env-file', ['via' => 'cli']))['data'] ?? [];
         $variables = Dotenv::parse(is_string($file['content'] ?? null) ? $file['content'] : '');
         $engine = match ((string) ($variables['DB_CONNECTION'] ?? '')) {
             'pgsql' => SourceDatabase::POSTGRES,
