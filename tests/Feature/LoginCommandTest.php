@@ -67,3 +67,13 @@ test('logout forgets the sign-in on this machine and says where to end it for go
 
     expect(resolve(Credentials::class)->for('brewless.eu', 'acme'))->toBeNull();
 });
+
+test('an organisation that would point at another host is refused before anything is sent', function (string $organisation): void {
+    Http::fake();
+
+    $this->artisan('login', ['organisation' => $organisation, '--no-browser' => true])
+        ->expectsOutputToContain('cannot be an organisation')
+        ->assertFailed();
+
+    Http::assertNothingSent();
+})->with(['evil.example#', 'evil.example/x?', 'a@evil.example/']);

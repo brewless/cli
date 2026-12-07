@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- The organisation in `brewless.yml`, `brewless login` and `init --organisation` must be lowercase letters, digits and dashes, and the client sends a request only to `<organisation>.brewless.eu` itself (BL-531). A name such as `evil.example#` made the host `evil.example`, so a pipeline with `BREWLESS_API_TOKEN` sent its token there: anyone who could change `brewless.yml` in a branch could take the token out of the pipeline.
+
 ## 1.12.1 (2026-12-03)
 
 - `env:push` sends the file to Brewless as base64. The firewall in front of Brewless reads a request body, and a value such as a key made with `openssl rand -base64 32` made it refuse every push of that file. Needs Brewless that reads an encoded file.
