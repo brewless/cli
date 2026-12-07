@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- A refusal from Brewless no longer always says "Deploying takes the owner or admin role". The client passes on the reason Brewless gives, says when Brewless wants you to confirm it is you first, and otherwise says that your role or your rights (such as Commands and secret values) do not allow it.
+
 ## 1.13.0 (2026-12-07)
 
 - `command`, `tinker` and `env:pull` on production ask for the code Brewless mails you when Brewless wants you to confirm it is you first, and then go on (BL-529). So do `db:import` and `storage:import`, which read the values of the variables of the environment they import into. Without a terminal to type the code in, such as a pipeline, they stop and say why. Needs Brewless that asks for the confirmation; an older Brewless never does.

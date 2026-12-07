@@ -200,7 +200,7 @@ final class Api
                 : 'You are not signed in to '.$this->organisation.', or the sign-in has ended. Run: brewless login '.$this->organisation,
             // Brewless itself answers a 403 in JSON; the firewall in front of it does not (BL-422).
             403 => is_array($response->json())
-                ? 'You may not do this in '.$this->organisation.'. Deploying takes the owner or admin role.'
+                ? $this->forbidden($response)
                 : 'The firewall in front of '.$this->organisation.'.'.config('brewless.host').' refused the request: something in it looked like an attack. Your role was not the reason. Update the client (composer global update brewless/cli) and try again.',
             404 => 'Brewless does not know that here. Check the organisation, the application and the environment.',
             423 => 'This organisation is blocked.',
@@ -209,6 +209,25 @@ final class Api
                 ? $response->json('message')
                 : 'Brewless answered with an error ('.$response->status().'). Try again in a moment.',
         };
+    }
+
+    /**
+     * Brewless refuses for more than one reason: a role, a right such as
+     * Commands, or a step it wants first. Laravel's own text says none of that.
+     */
+    private function forbidden(Response $response): string
+    {
+        if ($this->code($response) === 'reauthentication_required') {
+            return 'Brewless wants you to confirm it is you first, and this command cannot ask for that. Update the client (composer global update brewless/cli) and try again.';
+        }
+
+        $message = $response->json('message');
+
+        if (is_string($message) && $message !== '' && $message !== 'This action is unauthorized.') {
+            return $message;
+        }
+
+        return 'You may not do this in '.$this->organisation.': your role or your rights there do not allow it. An owner or admin can change them on the Members page of the console.';
     }
 
     /**

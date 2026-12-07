@@ -286,7 +286,9 @@ test('what the server refuses is passed on in its own words', function (int $sta
 })->with([
     'no provider' => [422, ['errors' => ['environment' => ['Connect Scaleway on the Providers page before deploying.']]], 'Connect Scaleway on the Providers page before deploying.'],
     'ended sign-in' => [401, ['message' => 'Unauthenticated.'], 'Run: brewless login acme'],
-    'no rights' => [403, ['message' => 'This action is unauthorized.'], 'Deploying takes the owner or admin role.'],
+    'no rights' => [403, ['message' => 'This action is unauthorized.'], 'your role or your rights there do not allow it'],
+    'a reason of its own' => [403, ['message' => 'Only an owner can deploy production.'], 'Only an owner can deploy production.'],
+    'a step first' => [403, ['message' => 'Confirm it is you.', 'code' => 'reauthentication_required'], 'Brewless wants you to confirm it is you first'],
 ]);
 
 test('deploy needs a brewless.yml, a sign-in and an environment that exists', function (): void {
