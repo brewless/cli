@@ -16,6 +16,13 @@ final class Project
 {
     public const string FILE = 'brewless.yml';
 
+    /**
+     * What an organisation's name may be: it becomes the first label of the
+     * host the client sends its token to, so anything else (`evil.example#`,
+     * `a@evil.example/`) could send that token to another host.
+     */
+    public const string ORGANISATION = '/^[a-z0-9-]+$/D';
+
     public function __construct(
         public readonly string $organisation,
         public readonly string $application,
@@ -23,6 +30,11 @@ final class Project
         /** The PHP version releases are built for, such as "8.4"; null leaves the choice to Brewless. */
         public readonly ?string $php = null,
     ) {}
+
+    public static function isOrganisation(string $organisation): bool
+    {
+        return preg_match(self::ORGANISATION, $organisation) === 1;
+    }
 
     public static function exists(string $directory): bool
     {
@@ -45,6 +57,13 @@ final class Project
             if (! is_array($data) || ! is_string($data[$key] ?? null) || $data[$key] === '') {
                 throw new RuntimeException(self::FILE.' has no "'.$key.'". Run brewless init again, or add it by hand.');
             }
+        }
+
+        // A host name is the same in any case, and `brewless login` keeps a sign-in under the lowercase name.
+        $data['organisation'] = strtolower($data['organisation']);
+
+        if (! self::isOrganisation($data['organisation'])) {
+            throw new RuntimeException(self::FILE.': "'.$data['organisation'].'" cannot be an organisation: lowercase letters, digits and dashes, as in <organisation>.'.config('brewless.host').'.');
         }
 
         // YAML reads an unquoted 8.4 as a number; that is taken as it is meant.

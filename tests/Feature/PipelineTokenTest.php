@@ -55,3 +55,15 @@ test('without a token or a sign-in the client says how to sign in', function ():
         ->expectsOutputToContain('You are not signed in to acme. Run: brewless login acme')
         ->assertFailed();
 });
+
+test('an organisation in brewless.yml that would send the token to another host is refused before anything is sent', function (string $organisation): void {
+    config(['brewless.token' => 'bl_pipeline']);
+    project($organisation);
+    Http::fake();
+
+    $this->artisan('releases', ['environment' => 'production'])
+        ->expectsOutputToContain('cannot be an organisation')
+        ->assertFailed();
+
+    Http::assertNothingSent();
+})->with(['evil.example#', 'evil.example/x?', 'a@evil.example/']);
