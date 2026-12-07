@@ -8,6 +8,7 @@ use App\Commands\Concerns\TalksToBrewless;
 use App\Support\Api;
 use App\Support\ApiException;
 use App\Support\Credentials;
+use App\Support\Project;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use LaravelZero\Framework\Commands\Command;
@@ -29,6 +30,12 @@ final class LoginCommand extends Command
             $organisation = $this->argument('organisation')
                 ?? text(label: 'Which organisation?', placeholder: 'acme', required: true, hint: 'As in acme.'.config('brewless.host'));
             $organisation = strtolower(trim((string) $organisation));
+
+            if (! Project::isOrganisation($organisation)) {
+                $this->components->error('"'.$organisation.'" cannot be an organisation: lowercase letters, digits and dashes, as in acme.'.config('brewless.host').'.');
+
+                return self::FAILURE;
+            }
 
             $api = new Api($organisation);
             $login = $api->post('/auth/device', ['machine' => 'CLI on '.(gethostname() ?: 'this machine')]);

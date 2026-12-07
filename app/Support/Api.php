@@ -20,11 +20,28 @@ final class Api
         private readonly ?string $token = null,
         /** The token came from BREWLESS_API_TOKEN rather than from `brewless login`. */
         private readonly bool $fromEnvironment = false,
-    ) {}
+    ) {
+        if (! Project::isOrganisation($organisation)) {
+            throw new ApiException('"'.$organisation.'" cannot be an organisation: lowercase letters, digits and dashes, as in <organisation>.'.config('brewless.host').'.', 0);
+        }
+    }
 
+    /**
+     * @throws ApiException when the address would not be the organisation's own host, so the token never leaves for another
+     */
     public function baseUrl(): string
     {
-        return config('brewless.scheme').'://'.$this->organisation.'.'.config('brewless.host').'/cli';
+        $host = $this->organisation.'.'.config('brewless.host');
+        $url = config('brewless.scheme').'://'.$host.'/cli';
+
+        // The host the client is configured with may carry a port (brewless.test:8443); the URL's host does not.
+        $expected = $this->organisation.'.'.parse_url('//'.config('brewless.host'), PHP_URL_HOST);
+
+        if (strtolower((string) parse_url($url, PHP_URL_HOST)) !== strtolower($expected)) {
+            throw new ApiException('"'.$this->organisation.'" cannot be an organisation: lowercase letters, digits and dashes, as in <organisation>.'.config('brewless.host').'.', 0);
+        }
+
+        return $url;
     }
 
     /**
