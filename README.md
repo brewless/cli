@@ -448,6 +448,51 @@ BREWLESS_API_TOKEN=bl_… brewless deploy production --no-interaction
 With `--no-interaction` the client asks nothing, and it ends with a non-zero
 exit code when the deploy fails, so the pipeline fails with it.
 
+## Brewless MCP
+
+Brewless MCP lets an AI client read your organisation and, when you allow it,
+change it. Each organisation has its own server at
+`https://<organisation>.brewless.eu/mcp`, and each gets its own entry in a
+client, named `brewless-<organisation>`. The client signs in to each
+organisation itself, in a browser window; the Brewless client never handles
+that sign-in and writes no token, header or secret anywhere. New connections
+are read-only until you allow more in Brewless.
+
+```bash
+brewless mcp:install --client=claude --organisation=acme   # add acme's server to Claude Code
+brewless mcp:install --organisation=acme --organisation=globex # several organisations, clients picked from a list
+brewless mcp:status          # per organisation: which clients have it, and whether its server answers
+brewless mcp:doctor          # per organisation: what is wrong, with a fix
+brewless mcp:disconnect --organisation=acme # remove acme's entry from your clients
+```
+
+`mcp:install` uses the client's own command when it is on your `PATH`
+(`claude`, `codex`, `code`, `gemini`, `vibe`) and shows it before running it.
+Otherwise it changes the client's settings file: it shows the change as a
+diff, asks, changes only the Brewless entry and keeps the rest of the file as
+it was. `--scope=project` writes the file of this project instead of your own
+(`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, …), which is safe to
+commit: it holds only the URL. `--print` shows the commands and settings and
+changes nothing; `--yes` skips the questions.
+
+| Client | `--client` | How | Settings file |
+| --- | --- | --- | --- |
+| Claude Code | `claude` | `claude mcp add` | `~/.claude.json`, `.mcp.json` |
+| Codex | `codex` | `codex mcp add`, or printed to paste | `~/.codex/config.toml` |
+| Cursor | `cursor` | settings file | `~/.cursor/mcp.json`, `.cursor/mcp.json` |
+| VS Code | `vscode` | `code --add-mcp` | its user `mcp.json`, `.vscode/mcp.json` |
+| Gemini CLI | `gemini` | `gemini mcp add` | `~/.gemini/settings.json`, `.gemini/settings.json` |
+| Zed | `zed` | settings file | `~/.config/zed/settings.json`, `.zed/settings.json` |
+| Windsurf | `windsurf` | settings file | `~/.codeium/windsurf/mcp_config.json` |
+| Mistral Vibe | `vibe` | `vibe mcp add` | none |
+| Claude Desktop and claude.ai, ChatGPT, Le Chat | `claude-desktop`, `chatgpt`, `le-chat` | the steps to follow in the app | none |
+
+`mcp:disconnect` removes the entry from your clients only. The connection
+itself stays in Brewless until you revoke it in that organisation's console,
+under Account, MCP connections; the command prints the address. `mcp:status
+--json` prints the status as JSON, keyed by organisation, with no token or
+e-mail address in it.
+
 ## Settings
 
 | Variable | Meaning | Default |

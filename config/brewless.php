@@ -12,6 +12,10 @@ return [
     // Where the sign-ins are kept. Defaults to ~/.config/brewless.
     'home' => env('BREWLESS_HOME'),
 
+    // The home directory whose AI client settings the mcp:* commands read
+    // and change, such as ~/.cursor/mcp.json.
+    'user_home' => env('HOME', env('USERPROFILE')),
+
     // A pipeline token made in the console. When set, it is used instead of
     // the sign-in of this machine, so a pipeline needs no brewless login.
     'token' => env('BREWLESS_API_TOKEN'),
