@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
+use App\Commands\Concerns\ConfirmsItIsYou;
 use App\Commands\Concerns\TalksToBrewless;
 use App\Support\Framework;
 use LaravelZero\Framework\Commands\Command;
 
 final class TinkerCommand extends Command
 {
+    use ConfirmsItIsYou;
     use TalksToBrewless;
 
     protected $signature = 'tinker {environment : The environment to run it in}
@@ -49,7 +51,8 @@ final class TinkerCommand extends Command
             }
 
             // It runs in your own container, next to your database. Brewless passes it on and keeps neither the code nor the output.
-            $result = $api->post('/api/environments/'.$environment['id'].'/commands', ['command' => self::consoleLine($code)])['data'] ?? [];
+            // On production Brewless also wants a mailed code first (BL-529).
+            $result = $this->confirmingItIsYouWith($api, fn (): array => $api->post('/api/environments/'.$environment['id'].'/commands', ['command' => self::consoleLine($code)]))['data'] ?? [];
 
             $this->output->write((string) ($result['output'] ?? ''));
 

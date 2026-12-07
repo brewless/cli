@@ -49,6 +49,35 @@ test('on production a command asks first, unless forced', function (): void {
         ->assertSuccessful();
 });
 
+test('on production tinker waits for the mailed code, then runs once more', function (): void {
+    $withKind = applications();
+    $withKind['data'][0]['environments'][0]['kind'] = 'production';
+    $ran = 0;
+
+    Http::fake([
+        '*/cli/api/applications' => Http::response($withKind),
+        '*/environments/env1/commands' => function () use (&$ran) {
+            $ran++;
+
+            // The first time without a recent confirmation, as Brewless answers it (BL-529).
+            return $ran === 1
+                ? Http::response(['message' => 'Confirm that it is you first.', 'code' => 'reauthentication_required', 'action' => 'command.run'], 403)
+                : Http::response(['data' => ['exit_code' => 0, 'output' => "= 42\n", 'seconds' => 0.2]]);
+        },
+        '*/cli/api/reauthentication' => Http::response(['data' => ['message' => 'Sent.', 'expires_at' => '2026-12-07T10:10:00Z']], 202),
+        '*/cli/api/reauthentication/confirm' => Http::response(['data' => ['message' => 'Confirmed.', 'valid_until' => '2026-12-07T10:20:00Z']]),
+    ]);
+
+    $this->artisan('tinker', ['environment' => 'production', 'code' => 'App\\Models\\User::count()', '--force' => true])
+        ->expectsOutputToContain('Brewless mailed you a six-digit code')
+        ->expectsQuestion('Code from the mail', '123456')
+        ->expectsOutputToContain('= 42')
+        ->assertSuccessful();
+
+    expect($ran)->toBe(2);
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/reauthentication/confirm') && $request['code'] === '123456');
+});
+
 test('a command the server refuses is said in its words', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),

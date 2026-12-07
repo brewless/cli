@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Commands;
 
 use App\Commands\Concerns\FollowsImports;
+use App\Commands\Concerns\ConfirmsItIsYou;
 use App\Commands\Concerns\TalksToBrewless;
 use App\Support\Api;
 use App\Support\S3;
@@ -20,6 +21,7 @@ use function Laravel\Prompts\text;
 
 final class StorageImportCommand extends Command
 {
+    use ConfirmsItIsYou;
     use FollowsImports;
     use TalksToBrewless;
 
@@ -161,7 +163,7 @@ final class StorageImportCommand extends Command
      */
     private function copyHere(Api $api, array $environment, SourceBucket $source, bool $dryRun): int
     {
-        $file = $api->get('/api/environments/'.$environment['id'].'/env-file', ['via' => 'cli'])['data'] ?? [];
+        $file = $this->confirmingItIsYouWith($api, fn (): array => $api->get('/api/environments/'.$environment['id'].'/env-file', ['via' => 'cli']))['data'] ?? [];
         $variables = Dotenv::parse(is_string($file['content'] ?? null) ? $file['content'] : '');
         $bucket = (string) ($variables['AWS_BUCKET'] ?? '');
 

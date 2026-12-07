@@ -22,6 +22,12 @@ final class Backups
 {
     public function __construct(private readonly Api $api) {}
 
+    /** The connection the requests go over, to confirm it is the person on it. */
+    public function api(): Api
+    {
+        return $this->api;
+    }
+
     /**
      * An application's backup switch (BL-396): its own value, and per
      * environment whether backups are on and which layer said so.

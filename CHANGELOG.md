@@ -4,6 +4,11 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## 1.13.0 (2026-12-07)
+
+- `command`, `tinker` and `env:pull` on production ask for the code Brewless mails you when Brewless wants you to confirm it is you first, and then go on (BL-529). So do `db:import` and `storage:import`, which read the values of the variables of the environment they import into. Without a terminal to type the code in, such as a pipeline, they stop and say why. Needs Brewless that asks for the confirmation; an older Brewless never does.
+- A sign-in of the client lasts 30 days now, no longer 90. Brewless decides this; run `brewless login` again when it ends.
+
 ## 1.12.1 (2026-12-03)
 
 - `env:push` sends the file to Brewless as base64. The firewall in front of Brewless reads a request body, and a value such as a key made with `openssl rand -base64 32` made it refuse every push of that file. Needs Brewless that reads an encoded file.

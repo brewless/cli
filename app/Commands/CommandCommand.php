@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
+use App\Commands\Concerns\ConfirmsItIsYou;
 use App\Commands\Concerns\TalksToBrewless;
 use LaravelZero\Framework\Commands\Command;
 
 final class CommandCommand extends Command
 {
+    use ConfirmsItIsYou;
     use TalksToBrewless;
 
     protected $signature = 'command {environment : The environment to run it in}
@@ -32,7 +34,8 @@ final class CommandCommand extends Command
             }
 
             // It runs in your own container, next to your database. Brewless passes it on and keeps neither it nor the output.
-            $result = $api->post('/api/environments/'.$environment['id'].'/commands', ['command' => $line])['data'] ?? [];
+            // On production Brewless also wants a mailed code first (BL-529).
+            $result = $this->confirmingItIsYouWith($api, fn (): array => $api->post('/api/environments/'.$environment['id'].'/commands', ['command' => $line]))['data'] ?? [];
 
             $this->output->write((string) ($result['output'] ?? ''));
 

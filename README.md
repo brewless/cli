@@ -428,7 +428,7 @@ Docker, and Brewless with services (BL-139).
 
 `brewless login` shows a code and a link. Approving it in the console gives
 this machine a token of its own, kept in `~/.config/brewless/credentials.json`
-(readable by you only). The token acts as you, works for 90 days and can be
+(readable by you only). The token acts as you, works for 30 days and can be
 ended from the Account page of the console at any time.
 
 ### In a pipeline
