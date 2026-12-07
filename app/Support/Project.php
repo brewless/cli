@@ -63,7 +63,7 @@ final class Project
         $data['organisation'] = strtolower($data['organisation']);
 
         if (! self::isOrganisation($data['organisation'])) {
-            throw new RuntimeException(self::FILE.' names an organisation that cannot be one: lowercase letters, digits and dashes, as in <organisation>.'.config('brewless.host').'.');
+            throw new RuntimeException(self::FILE.': "'.$data['organisation'].'" cannot be an organisation: lowercase letters, digits and dashes, as in <organisation>.'.config('brewless.host').'.');
         }
 
         // YAML reads an unquoted 8.4 as a number; that is taken as it is meant.
