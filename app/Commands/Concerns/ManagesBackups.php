@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Commands\Concerns;
 
-use App\Support\ApiException;
 use App\Support\Backups;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
