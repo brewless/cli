@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- `domain:remove <environment> <hostname>` takes a domain of your own off an environment again (BL-444): off the pull zone, or off the web container without bunny.net in front. It asks first, and without a terminal it needs `--force`. The domain's DNS record is left alone; the command says how to remove it. Needs Brewless that has the route; an older Brewless answers that it is not found.
+
 ## 1.14.0 (2026-12-07)
 
 - Brewless MCP (MCP-32): `mcp:install`, `mcp:status`, `mcp:doctor` and `mcp:disconnect`. `mcp:install` adds the MCP server of one or more organisations to Claude Code, Codex, Cursor, VS Code, Gemini CLI, Zed, Windsurf or Mistral Vibe, one entry `brewless-<organisation>` per organisation at `https://<organisation>.brewless.eu/mcp`, with the client's own command when it has one and otherwise by changing its settings file after showing the diff. For Codex without the `codex` command, and for Claude Desktop, ChatGPT and Le Chat, it prints what to do. Each client signs in to each organisation itself; nothing the client writes holds a token. `mcp:status` and `mcp:doctor` check, per organisation, the clients' entries and what its server answers without a sign-in, and `mcp:disconnect` removes an organisation's entry and names the console page where the connection is revoked.
