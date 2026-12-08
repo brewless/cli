@@ -4,7 +4,7 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
-## Unreleased
+## 1.15.0 (2026-12-08)
 
 - `domain:remove <environment> <hostname>` takes a domain of your own off an environment again (BL-444): off the pull zone, or off the web container without bunny.net in front. It asks first, and without a terminal it needs `--force`. The domain's DNS record is left alone; the command says how to remove it. Needs Brewless that has the route; an older Brewless answers that it is not found.
 
