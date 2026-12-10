@@ -148,7 +148,7 @@ test('dr:run with a point and --no-wait starts it and leaves it running; a rebui
         ->expectsOutputToContain('Deploy the commit to production-pl-waw')
         ->assertSuccessful();
 
-    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && $request['point'] === '59ee');
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && ($request->data()['point'] ?? null) === '59ee');
 });
 
 test('dr:run says when the rebuild failed, in Brewless\'s words', function (): void {
