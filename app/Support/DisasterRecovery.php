@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 /**
- * Every call the disaster recovery commands make to Brewless (BL-401):
+ * Every call the disaster recovery commands make to Brewless (BL-401, BL-446):
  * rebuilding an environment in another region from its backups. The data
  * itself never passes through Brewless: restores run in the customer's own
  * account, from the customer's own repositories.
@@ -26,6 +26,20 @@ final class DisasterRecovery
     public function plan(string $environment, string $region): array
     {
         $answer = $this->api->get('/api/environments/'.$environment.'/disaster-recovery/plan', ['region' => $region]);
+
+        return is_array($answer['data'] ?? null) ? $answer['data'] : [];
+    }
+
+    /**
+     * POST /api/environments/{environment}/disaster-recovery/run (BL-446):
+     * rebuild the environment in another region as a new environment
+     * `<env>-<region>` next to it. The same key starts one rebuild.
+     *
+     * @return array<string, mixed> the operation `dr.rebuild`: {id, kind, status, steps[{name, status, error_message}], result, error_message}
+     */
+    public function run(string $environment, string $region, ?string $point, string $key): array
+    {
+        $answer = $this->api->post('/api/environments/'.$environment.'/disaster-recovery/run', array_filter(['region' => $region, 'point' => $point, 'key' => $key], static fn (?string $value): bool => $value !== null));
 
         return is_array($answer['data'] ?? null) ? $answer['data'] : [];
     }

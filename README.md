@@ -321,6 +321,23 @@ brewless dr:plan production --region=nl-ams
 brewless dr:plan production --region=pl-waw --json
 ```
 
+`dr:run` does the rebuild. It makes a new environment next to the old one,
+`<environment>-<region>` (`production-nl-ams`), sets it up in your own
+Scaleway project with backups of its own, puts the databases and buckets of
+the recovery point back from the old environment's backups, and deploys the
+commit of the point when the point holds its source. It asks first, says
+what it costs a month at list prices, and follows the rebuild step by step;
+`--no-wait` only starts it. The old environment, its domains and the CDN stay
+as they are: pointing them at the new environment is a step of its own, and
+not doing it is the way back. Variables are not in the backups unless the
+policy says so: push them to the new environment with `env:push` before its
+first deploy.
+
+```bash
+brewless dr:run production --region=nl-ams
+brewless dr:run production --region=pl-waw --point=59ee2b10 --no-wait
+```
+
 ### Coming from Laravel Vapor
 
 With a `vapor.yml` in the project, `init` offers to start from it
