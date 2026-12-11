@@ -4,7 +4,7 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
-## Unreleased
+## 1.17.1 (2026-12-11)
 
 - `releases --follow` waits for `--wait` seconds by the clock. It counted looks, so each answer of Brewless added to the wait: 900 seconds became 20 minutes. A look that Brewless does not answer (a server error, a lost connection) no longer ends the wait.
 
