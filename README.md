@@ -465,6 +465,15 @@ BREWLESS_API_TOKEN=bl_… brewless deploy production --no-interaction
 With `--no-interaction` the client asks nothing, and it ends with a non-zero
 exit code when the deploy fails, so the pipeline fails with it.
 
+When Deploy on push already releases each push, a pipeline can follow that
+release instead of starting a second one. `--follow` waits for the release of
+the commit (15 minutes at most, `--wait` in seconds changes that), follows it
+and ends non-zero when it does not go live:
+
+```bash
+BREWLESS_API_TOKEN=bl_… brewless releases production --follow="$GITHUB_SHA"
+```
+
 ## Brewless MCP
 
 Brewless MCP lets an AI client read your organisation and, when you allow it,

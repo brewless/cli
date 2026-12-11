@@ -7,7 +7,10 @@ namespace App\Commands;
 use App\Commands\Concerns\FollowsReleases;
 use App\Commands\Concerns\ShowsLocalTimes;
 use App\Commands\Concerns\TalksToBrewless;
+use App\Support\Api;
+use Illuminate\Support\Sleep;
 use LaravelZero\Framework\Commands\Command;
+use RuntimeException;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 final class ReleasesCommand extends Command
@@ -16,9 +19,14 @@ final class ReleasesCommand extends Command
     use ShowsLocalTimes;
     use TalksToBrewless;
 
-    protected $signature = 'releases {environment : The environment whose releases to list}';
+    protected $signature = 'releases {environment : The environment whose releases to list}
+        {--follow= : Wait for the release of this commit, such as one Deploy on push starts, and follow it until it is live or fails}
+        {--wait=900 : With --follow, how many seconds to wait for the release to appear}';
 
     protected $description = 'List the latest releases of an environment';
+
+    /** Seconds between two looks for a release that is not there yet. */
+    private const int LOOK_EVERY = 5;
 
     public function handle(): int
     {
@@ -27,6 +35,10 @@ final class ReleasesCommand extends Command
             $api = $this->api($project->organisation);
             $slug = (string) $this->argument('environment');
             ['environment' => $environment] = $this->environment($api, $project, $slug);
+
+            if (is_string($this->option('follow')) && $this->option('follow') !== '') {
+                return $this->followCommit($api, $environment, $slug, $this->option('follow'));
+            }
 
             $releases = $api->get('/api/environments/'.$environment['id'].'/releases')['data'] ?? [];
 
@@ -48,6 +60,52 @@ final class ReleasesCommand extends Command
 
             return self::SUCCESS;
         });
+    }
+
+    /**
+     * A pipeline that pushed a commit learns from this whether the release
+     * Deploy on push made of it went live, without starting a second one.
+     *
+     * @param  array<string, mixed>  $environment
+     */
+    private function followCommit(Api $api, array $environment, string $slug, string $commit): int
+    {
+        $commit = strtolower(trim($commit));
+
+        if (preg_match('/^[0-9a-f]{7,40}$/', $commit) !== 1) {
+            throw new RuntimeException('--follow takes a commit hash, such as the full hash of the commit that was pushed.');
+        }
+
+        $looks = max(1, intdiv(max(0, (int) $this->option('wait')), self::LOOK_EVERY) + 1);
+        $this->line('  Waiting for the release of commit '.substr($commit, 0, 12).' on '.$slug.'.');
+
+        for ($look = 1; $look <= $looks; $look++) {
+            $releases = $api->get('/api/environments/'.$environment['id'].'/releases')['data'] ?? [];
+            $release = collect($releases)->first(fn (array $release): bool => str_starts_with(strtolower((string) ($release['commit'] ?? '')), $commit));
+
+            if (is_array($release)) {
+                $this->line('  Release '.$release['number'].' ('.$release['status'].')');
+                $release = $this->follow($api, $release);
+
+                // Live and already replaced by a newer push: it went live all the same.
+                if (($release['status'] ?? '') === 'superseded') {
+                    $this->newLine();
+                    $this->components->info('Release '.$release['number'].' went live, and a newer release has replaced it since.');
+
+                    return self::SUCCESS;
+                }
+
+                return $this->conclude($api, $release, $environment) ? self::SUCCESS : self::FAILURE;
+            }
+
+            if ($look < $looks) {
+                Sleep::for(self::LOOK_EVERY)->seconds();
+            }
+        }
+
+        $this->components->error('No release of commit '.substr($commit, 0, 12).' appeared on '.$slug.' within '.(int) $this->option('wait').' seconds. Deploy on push may have refused it, for a change a push may not make; its page in the console says why.');
+
+        return self::FAILURE;
     }
 
     /**
