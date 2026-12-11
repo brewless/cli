@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- `dr:run <environment> --region=<region>` rebuilds an environment in another region from its backups (BL-446): a new environment `<environment>-<region>` next to the old one, set up in your own Scaleway project, filled from the recovery point (`--point` picks another than the plan's), and deployed at the point's commit when the point holds its source. It asks first (`--force` does not), names the monthly estimate, and follows the rebuild until it ends (`--no-wait` only starts it). The old environment, its domains and the CDN are left alone. Needs Brewless with disaster recovery switched on; until then it says so.
+
 ## 1.15.0 (2026-12-08)
 
 - `domain:remove <environment> <hostname>` takes a domain of your own off an environment again (BL-444): off the pull zone, or off the web container without bunny.net in front. It asks first, and without a terminal it needs `--force`. The domain's DNS record is left alone; the command says how to remove it. Needs Brewless that has the route; an older Brewless answers that it is not found.
