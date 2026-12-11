@@ -8,6 +8,8 @@ use App\Commands\Concerns\FollowsReleases;
 use App\Commands\Concerns\ShowsLocalTimes;
 use App\Commands\Concerns\TalksToBrewless;
 use App\Support\Api;
+use App\Support\ApiException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Sleep;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
@@ -76,11 +78,22 @@ final class ReleasesCommand extends Command
             throw new RuntimeException('--follow takes a commit hash, such as the full hash of the commit that was pushed.');
         }
 
-        $looks = max(1, intdiv(max(0, (int) $this->option('wait')), self::LOOK_EVERY) + 1);
+        $wait = max(0, (int) $this->option('wait'));
+        // By the clock, not by counting looks: each look also waits for Brewless to answer (900 became 20 minutes).
+        $deadline = Carbon::now()->addSeconds($wait);
         $this->line('  Waiting for the release of commit '.substr($commit, 0, 12).' on '.$slug.'.');
 
-        for ($look = 1; $look <= $looks; $look++) {
-            $releases = $api->get('/api/environments/'.$environment['id'].'/releases')['data'] ?? [];
+        while (true) {
+            try {
+                $releases = $api->get('/api/environments/'.$environment['id'].'/releases')['data'] ?? [];
+            } catch (ApiException $exception) {
+                if (! $this->worthAnotherLook($exception)) {
+                    throw $exception;
+                }
+
+                $releases = [];
+            }
+
             $release = collect($releases)->first(fn (array $release): bool => str_starts_with(strtolower((string) ($release['commit'] ?? '')), $commit));
 
             if (is_array($release)) {
@@ -98,12 +111,14 @@ final class ReleasesCommand extends Command
                 return $this->conclude($api, $release, $environment) ? self::SUCCESS : self::FAILURE;
             }
 
-            if ($look < $looks) {
-                Sleep::for(self::LOOK_EVERY)->seconds();
+            if (Carbon::now()->addSeconds(self::LOOK_EVERY)->greaterThan($deadline)) {
+                break;
             }
+
+            Sleep::for(self::LOOK_EVERY)->seconds();
         }
 
-        $this->components->error('No release of commit '.substr($commit, 0, 12).' appeared on '.$slug.' within '.(int) $this->option('wait').' seconds. Deploy on push may have refused it, for a change a push may not make; its page in the console says why.');
+        $this->components->error('No release of commit '.substr($commit, 0, 12).' appeared on '.$slug.' within '.$wait.' seconds. Deploy on push may have refused it, for a change a push may not make; its page in the console says why.');
 
         return self::FAILURE;
     }

@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 
 test('--follow waits for the release of a pushed commit and follows it until it is live', function (): void {
     signedIn();
@@ -56,7 +58,9 @@ test('--follow counts a release that went live and was replaced since as live', 
         ->assertSuccessful();
 });
 
-test('--follow gives up when no release of the commit appears in time', function (): void {
+test('--follow gives up when no release of the commit appears in time, counted by the clock', function (): void {
+    Sleep::fake(syncWithCarbon: true);
+    Carbon::setTestNow('2026-12-11 11:00:00');
     signedIn();
     project();
 
@@ -69,7 +73,9 @@ test('--follow gives up when no release of the commit appears in time', function
         ->expectsOutputToContain('No release of commit cccccccccccc appeared on production within 10 seconds.')
         ->assertFailed();
 
+    // The applications, then a look at 0, 5 and 10 seconds.
     Http::assertSentCount(4);
+    expect(Carbon::now()->toTimeString())->toBe('11:00:10');
 });
 
 test('--follow refuses what is not a commit hash', function (): void {
