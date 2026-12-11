@@ -4,7 +4,7 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
-## Unreleased
+## 1.16.0 (2026-12-11)
 
 - `dr:run <environment> --region=<region>` rebuilds an environment in another region from its backups (BL-446): a new environment `<environment>-<region>` next to the old one, set up in your own Scaleway project, filled from the recovery point (`--point` picks another than the plan's), and deployed at the point's commit when the point holds its source. It asks first (`--force` does not), names the monthly estimate, and follows the rebuild until it ends (`--no-wait` only starts it). The old environment, its domains and the CDN are left alone. Needs Brewless with disaster recovery switched on; until then it says so.
 
