@@ -4,7 +4,7 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
-## Unreleased
+## 1.17.0 (2026-12-11)
 
 - `releases <environment> --follow=<commit>` waits for the release of a commit, such as the one Deploy on push starts for a push, and follows it until it is live or fails, with the exit code to match (BL-552). A pipeline sees how the release of its push ended without deploying a second time. `--wait` sets how many seconds it waits for the release to appear (900). A release that went live and was replaced since by a newer push counts as live.
 
