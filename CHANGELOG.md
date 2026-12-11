@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- `releases <environment> --follow=<commit>` waits for the release of a commit, such as the one Deploy on push starts for a push, and follows it until it is live or fails, with the exit code to match (BL-552). A pipeline sees how the release of its push ended without deploying a second time. `--wait` sets how many seconds it waits for the release to appear (900). A release that went live and was replaced since by a newer push counts as live.
+
 ## 1.16.0 (2026-12-11)
 
 - `dr:run <environment> --region=<region>` rebuilds an environment in another region from its backups (BL-446): a new environment `<environment>-<region>` next to the old one, set up in your own Scaleway project, filled from the recovery point (`--point` picks another than the plan's), and deployed at the point's commit when the point holds its source. It asks first (`--force` does not), names the monthly estimate, and follows the rebuild until it ends (`--no-wait` only starts it). The old environment, its domains and the CDN are left alone. Needs Brewless with disaster recovery switched on; until then it says so.
