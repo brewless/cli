@@ -60,7 +60,7 @@ brewless rollback production # put the previous release back
 brewless cancel production   # stop the release that is under way
 brewless command production "migrate:status" # run one console command and show what it prints
 brewless tinker production "App\\Models\\User::count()" # run a line of PHP with tinker
-brewless wakes production    # what reached the web container over the last day
+brewless wakes production    # what reached the web container over the last day, and how often each container woke
 brewless service:push production gliner # build a service of brewless.yml with Docker and put it live
 brewless edge:rotate-secret production # replace the secret the edge proves itself with
 brewless edge:rotate-origin-token production # replace the token that lets the edge in to a private container

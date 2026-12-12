@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## 1.18.0 (2026-12-12)
+
+- `wakes <environment>` shows what Brewless now says about wake-ups (BL-575, needs Brewless with BL-572 and BL-573). The web container's wake-ups are listed with their cause; one from outside the edge says what it is put down to (its cron, Scaleway replacing or adding an instance, a request the edge counted as its own answer, or nothing Brewless can show) and what that rests on. Starts beside a running instance are counted apart: they are no wake-ups. Below that, every container of the environment (web, worker, release, services) with how often it woke and how long it was awake over the last day, what woke it, and its wake-ups per day; `-v` lists each start. When Scaleway's figures cannot be read it says so. `--json` prints everything Brewless answered. An older Brewless without these fields shows what it has, as before.
+
 ## 1.17.1 (2026-12-11)
 
 - `releases --follow` waits for `--wait` seconds by the clock. It counted looks, so each answer of Brewless added to the wait: 900 seconds became 20 minutes. A look that Brewless does not answer (a server error, a lost connection) no longer ends the wait.
