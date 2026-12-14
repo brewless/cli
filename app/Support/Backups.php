@@ -10,7 +10,7 @@ namespace App\Support;
  *
  * Backup data and the recovery key never pass through Brewless: the recovery
  * key comes back encrypted with a key pair made on this machine (see
- * RecoveryKeyPair), and a download is a presigned link into the customer's
+ * HandoverKeyPair), and a download is a presigned link into the customer's
  * own bucket. The credentials of a destination do pass through it, as from
  * the console: Brewless writes them into the Secret Manager of every
  * environment that backs up and keeps none.
@@ -54,7 +54,7 @@ final class Backups
      *
      * @return array<string, mixed> {policy{enabled, schedule{kind, at, minute}, timezone, retention{last, hourly, daily, ...}, include_secrets, lock_mode, ...},
      *                              setup{status, failure, last_success_at, overdue_since, ...}, protection{level: protected|partial|setting_up|off, reasons[]},
-     *                              estimate{total (cents a month), ...}, recovery_key{confirmed_at, needed, waiting}, can_back_up,
+     *                              estimate{total (cents a month), ...}, recovery_key{confirmed_at, needed, waiting, algorithm (the handover the runner prefers; RSA-OAEP-256 when missing)}, can_back_up,
      *                              items[{id, kind, name, state, reason}], destinations[{id, name, role, kind, region, status, ...}],
      *                              recovery_points[run], history[run], restore_test{enabled, day, max_cost_cents, available},
      *                              restore_tests[test, as test() returns it]}; a run is {id, run_id, job_run_id, kind, trigger, status, started_at,
@@ -154,14 +154,14 @@ final class Backups
     }
 
     /**
-     * POST /api/environments/{environment}/backups/recovery-keys {public_key}
-     * (SPKI, base64; RSA-OAEP 3072, SHA-256).
+     * POST /api/environments/{environment}/backups/recovery-keys {public_key, algorithm}:
+     * an X-Wing public key for HPKE-MLKEM768X25519, or SPKI for RSA-OAEP-256 (3072, SHA-256); base64.
      *
      * @return array<string, mixed> {id (the request), status: pending, expires_at}
      */
-    public function askRecoveryKey(string $environment, string $publicKey): array
+    public function askRecoveryKey(string $environment, string $publicKey, string $algorithm): array
     {
-        return $this->data($this->api->post('/api/environments/'.$environment.'/backups/recovery-keys', ['public_key' => $publicKey]));
+        return $this->data($this->api->post('/api/environments/'.$environment.'/backups/recovery-keys', ['public_key' => $publicKey, 'algorithm' => $algorithm]));
     }
 
     /**

@@ -1,0 +1,9 @@
+{
+  "source": "Go 1.27 crypto/mlkem: NewDecapsulationKey768(seed), mlkemtest.Encapsulate768(ek, message); rejected_shared_secret is Decapsulate of the ciphertext with its first bit flipped",
+  "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+  "message": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+  "encapsulation_key_sha3_256": "a24e16d8f8f9383a95b77050f4d9fd2f5733eec1d63ef3c23ebf9918173669a7",
+  "ciphertext_sha3_256": "df7ac66499b94b59272371c2ebbace7fc7efa27c07d02959c7501c84644bbc40",
+  "shared_secret": "ef91db44b6cd5b2c50f483481a3d6e2a08cc149764fcb8dc568851332da45ed9",
+  "rejected_shared_secret": "016b585c8abc901fa45387c496d0ed74332aa06501ace2bb65ab9f8458a35bfc"
+}

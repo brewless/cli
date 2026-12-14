@@ -9,16 +9,12 @@ use RuntimeException;
 use SensitiveParameter;
 
 /**
- * The key pair of one recovery-key handover (BL-388 §5.6), made on this
- * machine and kept in memory only. Brewless gets the public half; the runner
- * in the customer's account encrypts the new recovery key with it, so only
- * this process can read what comes back.
- *
- * RSA-OAEP, 3072 bits, SHA-256 for the hash and MGF1, as the console makes it
+ * The RSA handover, for runners that do not offer the hybrid one yet (see
+ * HybridRecoveryKeyPair). RSA-OAEP, 3072 bits, SHA-256 for the hash and MGF1, as the console makes it
  * with WebCrypto. PHP's openssl functions only do OAEP with SHA-1, so the
  * padding is undone here (RFC 8017 §7.1.2) after a raw RSA decryption.
  */
-final class RecoveryKeyPair
+final class RecoveryKeyPair implements HandoverKeyPair
 {
     public const string ALGORITHM = 'RSA-OAEP-256';
 
@@ -36,6 +32,11 @@ final class RecoveryKeyPair
         }
 
         return new self($key, (string) preg_replace('/-----[^-]+-----|\s+/', '', $details['key']), intdiv((int) $details['bits'] + 7, 8));
+    }
+
+    public function algorithm(): string
+    {
+        return self::ALGORITHM;
     }
 
     /**

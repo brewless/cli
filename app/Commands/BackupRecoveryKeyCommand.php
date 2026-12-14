@@ -6,6 +6,8 @@ namespace App\Commands;
 
 use App\Commands\Concerns\ManagesBackups;
 use App\Support\Backups;
+use App\Support\HandoverKeyPair;
+use App\Support\HybridRecoveryKeyPair;
 use App\Support\RecoveryKeyPair;
 use Illuminate\Support\Sleep;
 use LaravelZero\Framework\Commands\Command;
@@ -31,13 +33,20 @@ final class BackupRecoveryKeyCommand extends Command
             $this->line('  It is made by the runner in your Scaleway project, encrypted for this machine only and shown once.');
             $this->line('  Once you have stored it, the previous recovery key stops working.');
 
-            $pair = RecoveryKeyPair::make();
+            // The handover the runner prefers; a Brewless that names none only knows RSA.
+            $preferred = $backups->status($environment)['recovery_key']['algorithm'] ?? RecoveryKeyPair::ALGORITHM;
+            $pair = $this->keyPairFor(is_string($preferred) ? $preferred : RecoveryKeyPair::ALGORITHM);
             // A new key opens every backup: Brewless first asks for a code it mails you (BL-398).
-            $request = $this->confirmingItIsYou($backups, fn (): array => $backups->askRecoveryKey($environment, $pair->publicKey()));
+            $request = $this->confirmingItIsYou($backups, fn (): array => $backups->askRecoveryKey($environment, $pair->publicKey(), $pair->algorithm()));
             $handover = $this->awaitHandover($backups, $environment, $request);
+            $algorithm = $handover['algorithm'] ?? RecoveryKeyPair::ALGORITHM;
 
-            if (($handover['algorithm'] ?? RecoveryKeyPair::ALGORITHM) !== RecoveryKeyPair::ALGORITHM) {
-                throw new RuntimeException('The recovery key came back encrypted with '.$handover['algorithm'].', which this client does not know. Update it: composer global update brewless/cli');
+            if (! in_array($algorithm, [HybridRecoveryKeyPair::ALGORITHM, RecoveryKeyPair::ALGORITHM], true)) {
+                throw new RuntimeException('The recovery key came back encrypted with '.(is_string($algorithm) ? $algorithm : 'an unnamed algorithm').', which this client does not know. Update it: composer global update brewless/cli');
+            }
+
+            if ($algorithm !== $pair->algorithm()) {
+                throw new RuntimeException('The recovery key came back encrypted with '.$algorithm.', not for the '.$pair->algorithm().' key this machine sent. Nothing changed; run the command again.');
             }
 
             $key = $pair->decrypt((string) $handover['ciphertext']);
@@ -62,6 +71,18 @@ final class BackupRecoveryKeyCommand extends Command
 
             return self::SUCCESS;
         });
+    }
+
+    /**
+     * A key pair for the handover the runner prefers.
+     */
+    private function keyPairFor(string $algorithm): HandoverKeyPair
+    {
+        return match ($algorithm) {
+            HybridRecoveryKeyPair::ALGORITHM => HybridRecoveryKeyPair::make(),
+            RecoveryKeyPair::ALGORITHM => RecoveryKeyPair::make(),
+            default => throw new RuntimeException('The runner encrypts the recovery key with '.$algorithm.', which this client does not know. Update it: composer global update brewless/cli'),
+        };
     }
 
     /**

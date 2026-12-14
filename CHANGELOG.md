@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## 1.19.0 (2026-12-14)
+
+- `backup:recovery-key` makes a post-quantum key pair when the runner of the environment prefers it: HPKE (RFC 9180) with KEM ML-KEM-768 + X25519 (X-Wing), HKDF-SHA256 and AES-256-GCM, `HPKE-MLKEM768X25519` in the api. ML-KEM, SHAKE and HPKE are written in PHP in the client, X25519 comes from ext-sodium, which the client now requires; no package was added. The command reads the preferred algorithm from the Backups tab (`recovery_key.algorithm`) and sends it with the public key. A Brewless that names none still gets RSA-OAEP-256, and a handover encrypted for another key pair than the one sent is refused.
+
 ## 1.18.0 (2026-12-12)
 
 - `wakes <environment>` shows what Brewless now says about wake-ups (BL-575, needs Brewless with BL-572 and BL-573). The web container's wake-ups are listed with their cause; one from outside the edge says what it is put down to (its cron, Scaleway replacing or adding an instance, a request the edge counted as its own answer, or nothing Brewless can show) and what that rests on. Starts beside a running instance are counted apart: they are no wake-ups. Below that, every container of the environment (web, worker, release, services) with how often it woke and how long it was awake over the last day, what woke it, and its wake-ups per day; `-v` lists each start. When Scaleway's figures cannot be read it says so. `--json` prints everything Brewless answered. An older Brewless without these fields shows what it has, as before.
@@ -37,7 +41,6 @@ behaves only changes in a major version.
 - `command`, `tinker` and `env:pull` on production ask for the code Brewless mails you when Brewless wants you to confirm it is you first, and then go on (BL-529). So do `db:import` and `storage:import`, which read the values of the variables of the environment they import into. Without a terminal to type the code in, such as a pipeline, they stop and say why. Needs Brewless that asks for the confirmation; an older Brewless never does.
 - A sign-in of the client lasts 30 days now, no longer 90. Brewless decides this; run `brewless login` again when it ends.
 - The organisation in `brewless.yml`, `brewless login` and `init --organisation` must be lowercase letters, digits and dashes, and the client sends a request only to `<organisation>.brewless.eu` itself (BL-531). A name such as `evil.example#` made the host `evil.example`, so a pipeline with `BREWLESS_API_TOKEN` sent its token there: anyone who could change `brewless.yml` in a branch could take the token out of the pipeline.
-
 ## 1.12.1 (2026-12-03)
 
 - `env:push` sends the file to Brewless as base64. The firewall in front of Brewless reads a request body, and a value such as a key made with `openssl rand -base64 32` made it refuse every push of that file. Needs Brewless that reads an encoded file.
