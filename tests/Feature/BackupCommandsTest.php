@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Crypto\Hpke;
 use App\Support\RecoveryKeyPair;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
@@ -349,6 +350,7 @@ test('backup:recovery-key decrypts the handover on this machine, asks part of it
     Http::fake(function (Request $request) use (&$sentKey, $key) {
         return match (true) {
             str_ends_with($request->url(), '/cli/api/applications') => Http::response(applications()),
+            $request->url() === BACKUPS => Http::response(['data' => backupStatus()]),
             $request->url() === BACKUPS.'/recovery-keys' => (function () use ($request, &$sentKey) {
                 $sentKey = $request['public_key'];
 
@@ -372,14 +374,80 @@ test('backup:recovery-key decrypts the handover on this machine, asks part of it
         ->assertSuccessful();
 
     // Brewless got a public key, never the recovery key.
+    Http::assertSent(fn (Request $request): bool => $request->url() === BACKUPS.'/recovery-keys' && $request['algorithm'] === 'RSA-OAEP-256');
     expect(base64_decode((string) $sentKey))->toContain("\x30")
         ->and(Http::recorded(fn (Request $request): bool => str_contains($request->body(), $key)))->toBeEmpty();
     Http::assertSent(fn (Request $request): bool => $request->url() === BACKUPS.'/recovery-keys/req1/confirm');
 });
 
+test('backup:recovery-key makes a post-quantum key pair when the runner prefers HPKE, and opens what it seals', function (): void {
+    $key = 'cG9zdC1xdWFudHVtLXJlY292ZXJ5LWtleQ';
+    $sent = null;
+
+    Http::fake(function (Request $request) use (&$sent, $key) {
+        return match (true) {
+            str_ends_with($request->url(), '/cli/api/applications') => Http::response(applications()),
+            $request->url() === BACKUPS => Http::response(['data' => backupStatus(['recovery_key' => ['confirmed_at' => null, 'needed' => true, 'waiting' => null, 'algorithm' => 'HPKE-MLKEM768X25519']])]),
+            $request->url() === BACKUPS.'/recovery-keys' => (function () use ($request, &$sent) {
+                $sent = $request->data();
+
+                return Http::response(['data' => ['id' => 'req1', 'status' => 'pending']], 201);
+            })(),
+            // What the runner does: HPKE base mode to the X-Wing public key.
+            $request->url() === BACKUPS.'/recovery-keys/req1' => Http::response(['data' => ['id' => 'req1', 'status' => 'ready', 'algorithm' => 'HPKE-MLKEM768X25519',
+                'ciphertext' => base64_encode(Hpke::seal((string) base64_decode((string) $sent['public_key'], true), $key, 'brewless recovery key'))]]),
+            $request->url() === BACKUPS.'/recovery-keys/req1/confirm' => Http::response(['data' => ['confirmed_at' => '2026-12-02T10:00:00Z']]),
+        };
+    });
+
+    mt_srand(3);
+    $positions = array_rand(range(0, strlen($key) - 1), 4);
+    sort($positions);
+    mt_srand(3);
+
+    $this->artisan('backup:recovery-key', ['environment' => 'production'])
+        ->expectsOutputToContain($key)
+        ->expectsQuestion('To check you stored it: type characters '.implode(', ', array_map(static fn (int $p): int => $p + 1, $positions)).' of the key, one after the other', implode('', array_map(static fn (int $p): string => $key[$p], $positions)))
+        ->expectsOutputToContain('Recovery key confirmed.')
+        ->assertSuccessful();
+
+    expect($sent['algorithm'])->toBe('HPKE-MLKEM768X25519')
+        ->and(strlen((string) base64_decode((string) $sent['public_key'], true)))->toBe(1216)
+        ->and(Http::recorded(fn (Request $request): bool => str_contains($request->body(), $key)))->toBeEmpty();
+});
+
+test('backup:recovery-key refuses a handover encrypted for another key pair than the one it sent', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        BACKUPS => Http::response(['data' => backupStatus(['recovery_key' => ['confirmed_at' => null, 'needed' => true, 'waiting' => null, 'algorithm' => 'HPKE-MLKEM768X25519']])]),
+        BACKUPS.'/recovery-keys' => Http::response(['data' => ['id' => 'req1', 'status' => 'pending']], 201),
+        BACKUPS.'/recovery-keys/req1' => Http::response(['data' => ['id' => 'req1', 'status' => 'ready', 'algorithm' => 'RSA-OAEP-256', 'ciphertext' => base64_encode('x')]]),
+    ]);
+
+    $this->artisan('backup:recovery-key', ['environment' => 'production'])
+        ->expectsOutputToContain('not for the HPKE-MLKEM768X25519 key this machine sent')
+        ->assertFailed();
+
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/confirm'));
+});
+
+test('backup:recovery-key asks to update the client when the runner prefers an algorithm it does not know', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(applications()),
+        BACKUPS => Http::response(['data' => backupStatus(['recovery_key' => ['confirmed_at' => null, 'needed' => true, 'waiting' => null, 'algorithm' => 'HPKE-SOMETHING-NEWER']])]),
+    ]);
+
+    $this->artisan('backup:recovery-key', ['environment' => 'production'])
+        ->expectsOutputToContain('Update it: composer global update brewless/cli')
+        ->assertFailed();
+
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/recovery-keys'));
+});
+
 test('backup:recovery-key says so when the runner made no key, and confirms nothing', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
+        BACKUPS => Http::response(['data' => backupStatus()]),
         BACKUPS.'/recovery-keys' => Http::response(['data' => ['id' => 'req1', 'status' => 'pending']], 201),
         BACKUPS.'/recovery-keys/req1' => Http::response(['data' => ['id' => 'req1', 'status' => 'expired']]),
     ]);
@@ -402,9 +470,11 @@ test('backup:recovery-key does not confirm a key that was typed back wrong', fun
             return Http::response(['data' => ['id' => 'req1', 'status' => 'pending']], 201);
         }
 
-        return str_ends_with($request->url(), '/cli/api/applications')
-            ? Http::response(applications())
-            : Http::response(['data' => ['id' => 'req1', 'status' => 'ready', 'algorithm' => 'RSA-OAEP-256', 'ciphertext' => encryptForHandover($sentKey, $key)]]);
+        return match ($request->url()) {
+            BACKUPS => Http::response(['data' => backupStatus()]),
+            BACKUPS.'/recovery-keys/req1' => Http::response(['data' => ['id' => 'req1', 'status' => 'ready', 'algorithm' => 'RSA-OAEP-256', 'ciphertext' => encryptForHandover($sentKey, $key)]]),
+            default => Http::response(applications()),
+        };
     });
 
     mt_srand(11);
@@ -429,6 +499,7 @@ test('backup:recovery-key asks for the mailed code when Brewless wants to know i
     Http::fake(function (Request $request) use (&$sentKey, &$asked, &$codes, $key) {
         return match (true) {
             str_ends_with($request->url(), '/cli/api/applications') => Http::response(applications()),
+            $request->url() === BACKUPS => Http::response(['data' => backupStatus()]),
             $request->url() === BACKUPS.'/recovery-keys' => (function () use ($request, &$sentKey, &$asked) {
                 $asked++;
                 $sentKey = $request['public_key'];
@@ -473,6 +544,7 @@ test('backup:recovery-key asks for the mailed code when Brewless wants to know i
 test('backup:recovery-key without interaction says how to confirm it is you, and asks for no code', function (): void {
     Http::fake([
         '*/cli/api/applications' => Http::response(applications()),
+        BACKUPS => Http::response(['data' => backupStatus()]),
         BACKUPS.'/recovery-keys' => Http::response(['message' => 'Confirm that it is you first.', 'code' => 'reauthentication_required'], 403),
     ]);
 

@@ -240,7 +240,9 @@ the command fails unless the restore was checked. Needs Brewless with
 restore tests.
 
 The recovery key is made by the runner and encrypted with a key pair this
-machine makes for the occasion; Brewless only passes the ciphertext on. You
+machine makes for the occasion; Brewless only passes the ciphertext on. When
+the runner offers it, that is a post-quantum hybrid: HPKE with ML-KEM-768 and
+X25519 (X-Wing); an older runner gets RSA-OAEP. You
 are asked a few of its characters back before it counts as stored.
 
 A second destination for every environment (bunny.net, Hetzner, Backblaze B2
