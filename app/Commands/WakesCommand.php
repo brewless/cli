@@ -122,6 +122,14 @@ final class WakesCommand extends Command
                 $this->line('  <fg=gray>'.number_format((int) $wakers['page_requests']).' requests were pages the edge took from your storage zone (edge.keep_pages), so they never reached the container.</>');
             }
 
+            if ((int) ($wakers['edge_requests'] ?? 0) > 0) {
+                $this->line('  <fg=gray>'.number_format((int) $wakers['edge_requests']).' requests were answered by the edge itself, so they never reached the container: plain HTTP sent on to https, and scanner addresses it refused.</>');
+            }
+
+            if ((int) ($wakers['mcp_requests'] ?? 0) > 0) {
+                $this->line('  <fg=gray>'.number_format((int) $wakers['mcp_requests']).' requests to your MCP server were answered by the edge itself (brewless:mcp), so they never reached the container: the discovery of a new session, and with edge.mcp_challenge the 401 for a request without a token. Tool calls are counted above.</>');
+            }
+
             if ((int) ($wakers['versioned_requests'] ?? 0) > 0) {
                 $this->line('  <fg=gray>'.number_format((int) $wakers['versioned_requests']).' of the requests above asked for a file with a version (?v=). bunny.net\'s log does not say whether your storage zone or your container answered those, so they are counted as your container\'s.</>');
             }

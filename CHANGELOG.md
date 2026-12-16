@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- `wakes <environment>` says how many requests the edge answered itself from a rule (plain HTTP, scanner addresses), and how many requests to an MCP server of the application it answered in its place (BL-581, needs Brewless with BL-581): the discovery of a new session and, with `edge.mcp_challenge`, the 401 without a token. Those no longer count as requests that reached the container. An older Brewless without these fields shows what it has, as before.
+
 ## 1.19.0 (2026-12-14)
 
 - `backup:recovery-key` makes a post-quantum key pair when the runner of the environment prefers it: HPKE (RFC 9180) with KEM ML-KEM-768 + X25519 (X-Wing), HKDF-SHA256 and AES-256-GCM, `HPKE-MLKEM768X25519` in the api. ML-KEM, SHAKE and HPKE are written in PHP in the client, X25519 comes from ext-sodium, which the client now requires; no package was added. The command reads the preferred algorithm from the Backups tab (`recovery_key.algorithm`) and sends it with the public key. A Brewless that names none still gets RSA-OAEP-256, and a handover encrypted for another key pair than the one sent is refused.
