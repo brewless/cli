@@ -4,7 +4,7 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
-## Unreleased
+## 1.21.0 (2026-12-17)
 
 - `env:push <environment>` asks after the push whether to delete the pushed file (`.env.<environment>`, or the one `--file` names) from this machine. The answer is no unless you type yes. The values are in your Secret Manager by then, and `env:pull` brings the file back. It asks after an unchanged push too, and not with `--force` or without a terminal (`--no-interaction`, a pipeline): the file is kept there.
 
