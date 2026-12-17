@@ -59,6 +59,8 @@ test('pages the edge took from the storage zone are named apart (BL-271)', funct
             'origin_requests' => 615,
             'storage_requests' => 0,
             'page_requests' => 6186,
+            'edge_requests' => 12,
+            'mcp_requests' => 129,
             'pages_known' => false,
             'complete' => true,
             'paths' => [['path' => '/mcp', 'requests' => 48, 'statuses' => ['-' => 48]]],
@@ -69,6 +71,8 @@ test('pages the edge took from the storage zone are named apart (BL-271)', funct
     $this->artisan('wakes', ['environment' => 'production'])
         ->expectsOutputToContain('615 requests reached the web container of production')
         ->expectsOutputToContain('6,186 requests were pages the edge took from your storage zone (edge.keep_pages)')
+        ->expectsOutputToContain('12 requests were answered by the edge itself')
+        ->expectsOutputToContain('129 requests to your MCP server were answered by the edge itself (brewless:mcp)')
         ->expectsOutputToContain('more folders of pages than are read at once')
         ->assertSuccessful();
 });
