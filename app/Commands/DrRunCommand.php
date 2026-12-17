@@ -105,7 +105,7 @@ final class DrRunCommand extends Command
                 $this->line('  That costs about €'.number_format($estimate['monthly_cents'] / 100, 2).' a month at list prices, paid to Scaleway, until you remove it.');
             }
 
-            $this->line('  '.$slug.', its domains and the CDN stay as they are. Pointing them at '.$target.' is a step of its own.');
+            $this->line('  '.$slug.', its domains and the CDN stay as they are. Pointing them at '.$target.' is a step of its own: brewless dr:switch '.$target.'.');
 
             foreach ($this->listOf($plan['cannot'] ?? null) as $cannot) {
                 $this->components->warn(is_string($cannot['message'] ?? null) ? $cannot['message'] : (string) ($cannot['key'] ?? ''));
@@ -138,7 +138,11 @@ final class DrRunCommand extends Command
             if (is_int($result['release'] ?? null)) {
                 $this->components->info($target.' runs release '.$result['release'].' with the data of the recovery point.');
             } else {
-                $this->components->warn('The data is back in '.$target.', but nothing was deployed: '.(($result['deploy_skipped'] ?? null) === 'no_source' ? 'the recovery point holds no source. Deploy the commit to '.$target.' from your checkout.' : ($result['deploy_skipped'] ?? 'see the console.')));
+                $this->components->warn('The data is back in '.$target.', but nothing was deployed: '.match ($result['deploy_skipped'] ?? null) {
+                    'no_source' => 'the recovery point holds no source. Deploy the commit to '.$target.' from your checkout.',
+                    'variables' => $slug.' had variables '.$target.' does not have yet: '.implode(', ', array_filter(is_array($result['variables_missing'] ?? null) ? $result['variables_missing'] : [], is_string(...))).'. Set them with brewless env:push '.$target.', then run brewless dr:deploy '.$target.'.',
+                    default => is_string($result['deploy_skipped'] ?? null) ? $result['deploy_skipped'] : 'see the console.',
+                });
             }
 
             return self::SUCCESS;

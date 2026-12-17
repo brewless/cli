@@ -332,12 +332,32 @@ what it costs a month at list prices, and follows the rebuild step by step;
 `--no-wait` only starts it. The old environment, its domains and the CDN stay
 as they are: pointing them at the new environment is a step of its own, and
 not doing it is the way back. Variables are not in the backups unless the
-policy says so: push them to the new environment with `env:push` before its
-first deploy.
+policy says so: when the old environment had variables the new one lacks,
+nothing is deployed, and `dr:run` names them. Push them with `env:push`,
+then deploy the commit of the point with `dr:deploy`. `dr:status`, given
+either environment, says how the rebuild stands: the names still missing,
+the release, and whether the domains are switched.
 
 ```bash
 brewless dr:run production --region=nl-ams
 brewless dr:run production --region=pl-waw --point=59ee2b10 --no-wait
+brewless dr:status production
+brewless env:push production-nl-ams
+brewless dr:deploy production-nl-ams
+```
+
+`dr:switch` points the domains at the rebuild, once a release of it is live.
+The edge in front of the old environment, with every domain on it, then
+sends its visitors to the new one; the DNS records stay as they are. The old
+environment keeps running with an edge address of its own, and nothing is
+removed. You type the name of the rebuilt environment to approve it.
+`--check` has Brewless ask its home page once first and stop on a server
+error; without it Brewless sends it nothing, so it can keep sleeping.
+Domains that point at the container itself rather than the edge stay with
+the old environment.
+
+```bash
+brewless dr:switch production-nl-ams --check
 ```
 
 ### Coming from Laravel Vapor

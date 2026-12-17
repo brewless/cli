@@ -4,6 +4,12 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- `dr:switch <rebuilt environment>` switches the domains of an environment to its rebuild in another region (BL-549, needs Brewless with BL-549): the edge with the domains sends its visitors to the rebuild, the DNS records stay, and the old environment keeps an edge address of its own. It says which domains move and which stay (those that point at the container itself), wants the rebuilt environment's name typed (`--force` does not), mails a code first where the organisation asks for one, and follows the switch (`--no-wait` only starts it). `--check` has Brewless ask the rebuild's home page once first and stop on a server error; without it nothing is asked.
+- `dr:status <environment>`, given the old environment or its rebuild, shows how the latest rebuild stands: the variables it still needs (names only), its release, and whether the domains are switched. `--json` prints Brewless's answer.
+- `dr:deploy <rebuilt environment>` deploys the commit of the recovery point once the variables are there. `dr:run` now names the variables it is waiting for and points at `env:push` and `dr:deploy`.
+
 ## 1.21.0 (2026-12-17)
 
 - `env:push <environment>` asks after the push whether to delete the pushed file (`.env.<environment>`, or the one `--file` names) from this machine. The answer is no unless you type yes. The values are in your Secret Manager by then, and `env:pull` brings the file back. It asks after an unchanged push too, and not with `--force` or without a terminal (`--no-interaction`, a pipeline): the file is kept there.

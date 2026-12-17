@@ -163,3 +163,128 @@ test('dr:run says when the rebuild failed, in Brewless\'s words', function (): v
         ->expectsOutputToContain('Putting shop-db back failed')
         ->assertFailed();
 });
+
+const DR_STATUS_NEW = 'https://acme.brewless.eu/cli/api/environments/env3/disaster-recovery';
+const DR_SWITCH = 'https://acme.brewless.eu/cli/api/environments/env3/disaster-recovery/switch';
+const DR_DEPLOY = 'https://acme.brewless.eu/cli/api/environments/env3/disaster-recovery/deploy';
+
+/**
+ * The application with its rebuild next to production.
+ *
+ * @return array<string, mixed>
+ */
+function drApplications(): array
+{
+    $applications = applications();
+    $applications['data'][0]['environments'][] = ['id' => 'env3', 'slug' => 'production-nl-ams', 'name' => 'Production nl-ams'];
+
+    return $applications;
+}
+
+/**
+ * How the rebuild stands, as Brewless answers it.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function drStatus(array $overrides = []): array
+{
+    return [
+        'rebuild' => drOperation('succeeded', ['provision', 'backups', 'access', 'restore', 'source', 'deploy', 'finish']),
+        'source' => ['id' => 'env1', 'slug' => 'production', 'name' => 'Production', 'region' => 'fr-par'],
+        'rebuilt' => ['id' => 'env3', 'slug' => 'production-nl-ams', 'name' => 'Production nl-ams', 'region' => 'nl-ams'],
+        'git_sha' => '40f13e10683f',
+        'build_context' => true,
+        'deploy_skipped' => null,
+        'variables_missing' => [],
+        'release' => ['number' => 1, 'status' => 'active'],
+        'live' => true,
+        'switch' => null,
+        'switched' => false,
+        'can_switch' => true,
+        'edge' => true,
+        'domains' => ['shop.example.eu'],
+        'domains_left' => ['direct.shop.example.eu'],
+        ...$overrides,
+    ];
+}
+
+/**
+ * The switch's operation as Brewless answers it.
+ *
+ * @param  list<string>  $done
+ * @return array<string, mixed>
+ */
+function drSwitchOperation(string $status, array $done): array
+{
+    $steps = array_map(static fn (string $name): array => ['name' => $name, 'status' => in_array($name, $done, true) ? 'succeeded' : 'pending', 'error_message' => null, 'skipped' => $name === 'check'], ['check', 'hand', 'move', 'records', 'release', 'finish']);
+
+    return ['id' => 'op2', 'kind' => 'dr.switch', 'status' => $status, 'steps' => $steps, 'result' => null, 'error_message' => null];
+}
+
+test('dr:status names the variables a rebuild still needs and what to run next, values never', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(drApplications()),
+        DR_STATUS_NEW => Http::response(['data' => drStatus(['variables_missing' => ['APP_KEY', 'MAIL_PASSWORD'], 'release' => null, 'live' => false, 'can_switch' => false, 'deploy_skipped' => 'variables'])]),
+    ]);
+
+    $this->artisan('dr:status', ['environment' => 'production-nl-ams'])
+        ->expectsOutputToContain('was rebuilt as production-nl-ams')
+        ->expectsOutputToContain('APP_KEY, MAIL_PASSWORD')
+        ->expectsOutputToContain('brewless dr:deploy production-nl-ams')
+        ->assertSuccessful();
+
+    Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'GET');
+});
+
+test('dr:deploy starts the release of the recovery point', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(drApplications()),
+        DR_DEPLOY => Http::response(['data' => ['id' => 'op3', 'kind' => 'release.deploy', 'status' => 'queued', 'steps' => [], 'result' => null]], 201),
+    ]);
+
+    $this->artisan('dr:deploy', ['environment' => 'production-nl-ams'])
+        ->expectsOutputToContain('brewless releases production-nl-ams')
+        ->assertSuccessful();
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && $request->url() === DR_DEPLOY && str_starts_with((string) $request['key'], 'cli-'));
+});
+
+test('dr:switch says what moves and what stays, wants the name typed, and follows the switch', function (): void {
+    Sleep::fake();
+    Http::fake([
+        '*/cli/api/applications' => Http::response(drApplications()),
+        DR_STATUS_NEW => Http::response(['data' => drStatus()]),
+        DR_SWITCH => Http::response(['data' => drSwitchOperation('running', ['check'])], 201),
+        'https://acme.brewless.eu/cli/api/operations/op2' => Http::response(['data' => drSwitchOperation('succeeded', ['check', 'hand', 'move', 'records', 'release', 'finish'])]),
+    ]);
+
+    $this->artisan('dr:switch', ['environment' => 'production-nl-ams'])
+        ->expectsOutputToContain('Domains that move: shop.example.eu')
+        ->expectsOutputToContain('direct.shop.example.eu point at the container of production itself')
+        ->expectsOutputToContain('Without --check')
+        ->expectsQuestion('Type production-nl-ams to switch the domains to it', 'production-nl-ams')
+        ->expectsOutputToContain('The edge with the domains points at the rebuild')
+        ->expectsOutputToContain('The domains lead to production-nl-ams')
+        ->assertSuccessful();
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && $request->url() === DR_SWITCH && $request['confirm'] === 'production-nl-ams' && $request['check'] === false);
+});
+
+test('dr:switch switches nothing without the name, and refuses an environment that is no rebuild', function (): void {
+    Http::fake([
+        '*/cli/api/applications' => Http::response(drApplications()),
+        DR_STATUS_NEW => Http::response(['data' => drStatus()]),
+        'https://acme.brewless.eu/cli/api/environments/env1/disaster-recovery' => Http::response(['data' => drStatus()]),
+    ]);
+
+    $this->artisan('dr:switch', ['environment' => 'production-nl-ams', '--check' => true])
+        ->expectsQuestion('Type production-nl-ams to switch the domains to it', 'production')
+        ->expectsOutputToContain('Nothing was switched')
+        ->assertSuccessful();
+    $this->artisan('dr:switch', ['environment' => 'production'])
+        ->expectsOutputToContain('is not a rebuild')
+        ->assertFailed();
+
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
+});
