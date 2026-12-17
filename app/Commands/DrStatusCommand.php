@@ -74,7 +74,8 @@ final class DrStatusCommand extends Command
             $this->line('  Release: '.($release === null ? 'none yet' : $release['number'].' ('.$release['status'].')').'.');
 
             if ($missing !== []) {
-                $this->components->warn('Variables '.($source['slug'] ?? '').' had that '.$target.' does not have yet: '.implode(', ', $missing).'. Set them with brewless env:push '.$target.', then run brewless dr:deploy '.$target.'.');
+                $this->components->warn('Variables '.($source['slug'] ?? '').' had that '.$target.' does not have yet: '.implode(', ', $missing).'.');
+                $this->line('  Set them with brewless env:push '.$target.', then run brewless dr:deploy '.$target.'.');
             } elseif (($status['live'] ?? false) !== true && ($rebuild['status'] ?? null) === 'succeeded') {
                 $this->line('  Nothing is live yet: run brewless dr:deploy '.$target.'.');
             }
