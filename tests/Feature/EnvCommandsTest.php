@@ -357,7 +357,7 @@ test('after a push, the file can be deleted from this machine with a yes, and st
         ->expectsConfirmation('Delete .env.production from this machine?', $answer);
 
     $kept ? $command->doesntExpectOutputToContain('Deleted .env.production') : $command->expectsOutputToContain('Deleted .env.production. Get it back with: brewless env:pull production');
-    $command->assertSuccessful();
+    $command->assertSuccessful()->run();
 
     expect(is_file($this->project.'/.env.production'))->toBe($kept);
 })->with([
