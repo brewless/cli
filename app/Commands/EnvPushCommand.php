@@ -17,7 +17,7 @@ final class EnvPushCommand extends Command
 
     protected $signature = 'env:push {environment : The environment whose variables to replace}
         {--file= : The file to push; .env.<environment> when left out}
-        {--force : Push without asking, also over a revision you did not pull}
+        {--force : Push without asking, also over a revision you did not pull; the file is kept}
         {--direct : Write them at Scaleway with a key of your own, so the values never pass through Brewless}';
 
     protected $description = 'Write an environment\'s variables to your Secret Manager';
@@ -90,6 +90,7 @@ final class EnvPushCommand extends Command
 
         if (($answer['changed'] ?? true) === false) {
             $this->components->info('Nothing changed: '.$slug.' is at revision '.$revision.' already.');
+            $this->offerToDelete($slug, $path);
 
             return self::SUCCESS;
         }
@@ -98,6 +99,7 @@ final class EnvPushCommand extends Command
 
         $this->components->info('Pushed revision '.$revision.' ('.count($names).' variables) to your Secret Manager.');
         $this->line('  It goes live with the next deploy: brewless deploy '.$slug);
+        $this->offerToDelete($slug, $path);
 
         return self::SUCCESS;
     }
@@ -127,6 +129,7 @@ final class EnvPushCommand extends Command
 
         if ($latest !== null && hash('sha256', $latest['content']) === hash('sha256', $content)) {
             $this->components->info('Nothing changed: '.$slug.' is at revision '.$latest['revision'].' already.');
+            $this->offerToDelete($slug, $path);
 
             return self::SUCCESS;
         }
@@ -140,8 +143,40 @@ final class EnvPushCommand extends Command
 
         $this->components->info('Pushed revision '.$revision.' ('.count($names).' variables) to your Secret Manager.');
         $this->line('  It goes live with the next deploy: brewless deploy '.$slug);
+        $this->offerToDelete($slug, $path);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Once the values are in the Secret Manager, the file on this machine is
+     * only a copy of secrets that env:pull can bring back. Offer to delete it;
+     * the answer is no unless the user says yes, and --force or a run without
+     * a terminal keeps it without asking.
+     */
+    private function offerToDelete(string $slug, string $path): void
+    {
+        if ($this->option('force') || ! $this->input->isInteractive()) {
+            return;
+        }
+
+        $file = basename($path);
+        $custom = $this->option('file');
+        $pull = 'brewless env:pull '.$slug.(is_string($custom) && $custom !== '' ? ' --file='.$custom : '');
+
+        $this->line('  The values are in your Secret Manager now. '.$pull.' brings the file back.');
+
+        if (! $this->confirm('Delete '.$file.' from this machine?', false)) {
+            return;
+        }
+
+        if (! @unlink($path)) {
+            $this->components->warn('Could not delete '.$file.'. Delete it yourself.');
+
+            return;
+        }
+
+        $this->components->info('Deleted '.$file.'. Get it back with: '.$pull);
     }
 
     /**

@@ -4,6 +4,10 @@ All notable changes to the Brewless command line client. Versions follow
 [semantic versioning](https://semver.org): from 1.0 on, the way a command
 behaves only changes in a major version.
 
+## Unreleased
+
+- `env:push <environment>` asks after the push whether to delete the pushed file (`.env.<environment>`, or the one `--file` names) from this machine. The answer is no unless you type yes. The values are in your Secret Manager by then, and `env:pull` brings the file back. It asks after an unchanged push too, and not with `--force` or without a terminal (`--no-interaction`, a pipeline): the file is kept there.
+
 ## 1.20.0 (2026-12-17)
 
 - `wakes <environment>` says how many requests the edge answered itself from a rule (plain HTTP, scanner addresses), and how many requests to an MCP server of the application it answered in its place (BL-581, needs Brewless with BL-581): the discovery of a new session and, with `edge.mcp_challenge`, the 401 without a token. Those no longer count as requests that reached the container. An older Brewless without these fields shows what it has, as before.

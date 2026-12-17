@@ -85,6 +85,7 @@ test('with --direct, push writes a new version at scaleway and tells brewless th
     $this->artisan('env:push', ['environment' => 'production', '--direct' => true])
         ->expectsOutputToContain('Pushed revision 8 (2 variables) to your Secret Manager.')
         ->expectsOutputToContain('brewless deploy production')
+        ->expectsConfirmation('Delete .env.production from this machine?', 'no')
         ->assertSuccessful();
 
     $written = 'API_KEY="'.SECRET."\"\nAPP_NAME=Shop\n";
@@ -132,6 +133,7 @@ test('with --direct, push names the variables it would remove and asks before it
     $this->artisan('env:push', ['environment' => 'production', '--direct' => true])
         ->expectsConfirmation('Remove them from production?', 'yes')
         ->expectsOutputToContain('Pushed revision 8 (1 variables)')
+        ->expectsConfirmation('Delete .env.production from this machine?', 'no')
         ->assertSuccessful();
 });
 
@@ -139,7 +141,7 @@ test('with --direct, the first push creates the secret', function (): void {
     vault(null, next: 1);
     file_put_contents($this->project.'/.env.production', "API_KEY=x\n");
 
-    $this->artisan('env:push', ['environment' => 'production', '--direct' => true])->expectsOutputToContain('Pushed revision 1')->assertSuccessful();
+    $this->artisan('env:push', ['environment' => 'production', '--direct' => true])->expectsOutputToContain('Pushed revision 1')->expectsConfirmation('Delete .env.production from this machine?', 'no')->assertSuccessful();
 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/regions/fr-par/secrets') && $request['name'] === 'shop-production-env' && $request['path'] === '/brewless');
 
@@ -149,7 +151,7 @@ test('with --direct, an unchanged file pushes nothing', function (): void {
     vault(['revision' => 1, 'content' => "API_KEY=x\n"], next: 2);
     file_put_contents($this->project.'/.env.production', "# brewless: revision 1 of shop-production-env.\nAPI_KEY=x\n");
 
-    $this->artisan('env:push', ['environment' => 'production', '--direct' => true])->expectsOutputToContain('Nothing changed: production is at revision 1 already.')->assertSuccessful();
+    $this->artisan('env:push', ['environment' => 'production', '--direct' => true])->expectsOutputToContain('Nothing changed: production is at revision 1 already.')->expectsConfirmation('Delete .env.production from this machine?', 'no')->assertSuccessful();
 
     expect(pushedToBrewless())->toBeNull();
 });
@@ -275,6 +277,7 @@ test('the empty file pull leaves is refused as a first push, and a filled one go
 
     $this->artisan('env:push', ['environment' => 'production'])
         ->expectsOutputToContain('Pushed revision 1 (1 variables)')
+        ->expectsConfirmation('Delete .env.production from this machine?', 'no')
         ->assertSuccessful();
 });
 
@@ -289,6 +292,7 @@ test('push sends the file to brewless with the revision it was pulled at', funct
     $this->artisan('env:push', ['environment' => 'production'])
         ->expectsOutputToContain('Pushed revision 8 (2 variables) to your Secret Manager.')
         ->expectsOutputToContain('brewless deploy production')
+        ->expectsConfirmation('Delete .env.production from this machine?', 'no')
         ->assertSuccessful();
 
     expect(pushedFile()?->data())->toBe(['content_encoded' => base64_encode('API_KEY="'.SECRET."\"\nAPP_NAME=Shop\n"), 'base_revision' => 7, 'force' => false, 'via' => 'cli'])
@@ -330,6 +334,7 @@ test('an unchanged file pushed through brewless is said to be unchanged', functi
 
     $this->artisan('env:push', ['environment' => 'production'])
         ->expectsOutputToContain('Nothing changed: production is at revision 7 already.')
+        ->expectsConfirmation('Delete .env.production from this machine?', 'no')
         ->assertSuccessful();
 });
 
@@ -341,6 +346,51 @@ test('push --force through brewless says so, so brewless writes over a newer rev
 
     expect(pushedFile()?->data())->toMatchArray(['base_revision' => null, 'force' => true]);
 });
+
+test('after a push, the file can be deleted from this machine with a yes, and stays without one', function (string $answer, bool $kept): void {
+    throughBrewless(['revision' => 7, 'content' => ''], ['revision' => 7, 'keys' => ['API_KEY']], ['data' => ['revision' => 8], 'changed' => true]);
+    file_put_contents($this->project.'/.env.production', "# brewless: revision 7 of shop-production-env.\nAPI_KEY=new\n");
+
+    $command = $this->artisan('env:push', ['environment' => 'production'])
+        ->expectsOutputToContain('Pushed revision 8')
+        ->expectsOutputToContain('brewless env:pull production brings the file back.')
+        ->expectsConfirmation('Delete .env.production from this machine?', $answer);
+
+    $kept ? $command->doesntExpectOutputToContain('Deleted .env.production') : $command->expectsOutputToContain('Deleted .env.production. Get it back with: brewless env:pull production');
+    $command->assertSuccessful();
+
+    expect(is_file($this->project.'/.env.production'))->toBe($kept);
+})->with([
+    'yes' => ['yes', false],
+    'no' => ['no', true],
+]);
+
+test('with --direct, a yes after the push deletes the file too', function (): void {
+    vault(['revision' => 7, 'content' => "API_KEY=old\n"], next: 8);
+    file_put_contents($this->project.'/.env.production', "# brewless: revision 7 of shop-production-env.\nAPI_KEY=new\n");
+
+    $this->artisan('env:push', ['environment' => 'production', '--direct' => true])
+        ->expectsOutputToContain('Pushed revision 8')
+        ->expectsConfirmation('Delete .env.production from this machine?', 'yes')
+        ->assertSuccessful();
+
+    expect(is_file($this->project.'/.env.production'))->toBeFalse();
+});
+
+test('a push with --force or without a terminal keeps the file without asking', function (array $options): void {
+    throughBrewless(['revision' => 7, 'content' => ''], ['revision' => 7, 'keys' => ['API_KEY']], ['data' => ['revision' => 8], 'changed' => true]);
+    file_put_contents($this->project.'/.env.production', "# brewless: revision 7 of shop-production-env.\nAPI_KEY=new\n");
+
+    $this->artisan('env:push', ['environment' => 'production', ...$options])
+        ->expectsOutputToContain('Pushed revision 8')
+        ->doesntExpectOutputToContain('brings the file back')
+        ->assertSuccessful();
+
+    expect(is_file($this->project.'/.env.production'))->toBeTrue();
+})->with([
+    'force' => [['--force' => true]],
+    'no terminal' => [['--no-interaction' => true]],
+]);
 
 test('a pulled file that git would offer to commit is said, and added to .gitignore after a yes', function (): void {
     throughBrewless(['revision' => 7, 'content' => "APP_NAME=Shop\n"]);
