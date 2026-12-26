@@ -1,5 +1,6 @@
 # The actions are taken by commit, so they do not move by themselves. Dependabot proposes the new
-# commit, as a pull request that runs the tests first.
+# commit, as a pull request that runs the tests first. The Composer packages are bundled in the
+# client, so they are followed too; an update reaches people with the next release.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -8,4 +9,11 @@ updates:
       interval: weekly
     groups:
       actions:
+        patterns: ['*']
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      packages:
         patterns: ['*']

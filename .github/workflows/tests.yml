@@ -28,6 +28,9 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
       - run: composer install --no-interaction --prefer-dist --no-progress
+      # With the development packages: the client bundles every package, whichever list it is on.
+      - run: composer audit --locked --abandoned=report
+        if: matrix.php == '8.4'
       - run: vendor/bin/pint --test
         if: matrix.php == '8.4'
       - run: vendor/bin/pest
